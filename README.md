@@ -256,7 +256,7 @@ scribe model remove <name>
 
 ### 詳細ログを出す
 
-どのコマンドにも `-v` / `--verbose` を付けると、標準エラー出力に詳細なログが出る。
+どのコマンドにも `-v` / `--verbose` を付けると、標準エラー出力に詳細なログが出る。whisper.cpp 自身のログ（モデル読み込み・VAD・Metal など）も、このときだけ表示する。
 
 ```bash
 scribe -v -m base

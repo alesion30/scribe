@@ -34,6 +34,17 @@ struct TranscribeOptions {
     var vadModelPath: String?
 }
 
+// MARK: - Logging
+
+/// Keep whisper.cpp / ggml's own stderr logging only under --verbose.
+///
+/// Errors are dropped too: whisper.cpp logs the routine Core ML fallback at error level on every
+/// run, and the failures that matter already surface as `WhisperError`.
+func configureWhisperLogging(verbose: Bool) {
+    guard !verbose else { return }
+    whisper_log_set({ _, _, _ in }, nil)
+}
+
 // MARK: - Context
 
 /// Thread-safe whisper.cpp context wrapper.
