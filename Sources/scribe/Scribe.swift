@@ -445,6 +445,7 @@ private func resolveConfig(
 
 private func setupVerbose(_ global: GlobalOptions) {
     Log.verbose = global.verbose
+    configureWhisperLogging(verbose: global.verbose)
 }
 
 /// A finished recording session and the wall-clock span it covered.
