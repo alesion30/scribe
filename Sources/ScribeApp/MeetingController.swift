@@ -98,9 +98,11 @@ final class MeetingController {
         switch response {
         case .startRecording(let occurrence):
             execute(coordinator.startFromPrompt(occurrence, now: now), now: now)
-        case .stopAndSave:
+        case .stopAndSave(let recording):
+            guard recording == active?.directory.id else { return }
             execute(coordinator.stopAndSave(), now: now)
-        case .continueRecording:
+        case .continueRecording(let recording):
+            guard recording == active?.directory.id else { return }
             execute(coordinator.continueRecording(now: now), now: now)
         case .open(let url):
             NSWorkspace.shared.open(url)
@@ -120,7 +122,9 @@ final class MeetingController {
             case .startRecording(let info):
                 startRecording(info, at: now)
             case .promptEnd:
-                notifier.promptEnd(meetingTitle: active?.info.title)
+                if let active {
+                    notifier.promptEnd(meetingTitle: active.info.title, recording: active.directory.id)
+                }
             case .withdrawEndPrompt:
                 notifier.withdrawEndPrompt()
             case .stopRecording(let reason):
