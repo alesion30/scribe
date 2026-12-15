@@ -40,6 +40,27 @@ struct ShellCommandTests {
         #expect(result.succeeded)
         #expect(result.stdout.count == 1 << 20)
     }
+
+    @Test("待たずに起動したコマンドの stdout と stderr は、末尾に足した引数ごとログに残る")
+    func launchWritesOutputToLog() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("scribe hook's \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let log = dir.appendingPathComponent("hook.log")
+
+        let process = try ShellCommand.launch("echo out; echo err >&2; printf '%s' ", appending: dir.path, log: log)
+        process.waitUntilExit()
+
+        #expect(try String(contentsOf: log, encoding: .utf8) == "out\nerr\n\(dir.path)")
+    }
+
+    @Test("ログを作れないときは、コマンドを起動せずに失敗する")
+    func launchFailsWithoutLog() {
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("scribe-none-\(UUID().uuidString)")
+        #expect(throws: (any Error).self) {
+            try ShellCommand.launch("true; :", appending: "x", log: missing.appendingPathComponent("hook.log"))
+        }
+    }
 }
 
 @Suite("Notice")

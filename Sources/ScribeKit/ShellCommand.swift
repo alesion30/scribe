@@ -14,10 +14,7 @@ package enum ShellCommand {
     ///
     /// stderr goes straight to ours, so whatever the command reports reaches the user unchanged.
     package static func run(_ command: String, appending argument: String, stdin input: Data?) throws -> CommandResult {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: loginShell)
-        // A login shell, because a launchd-started hook gets a PATH that cannot find user-installed tools.
-        process.arguments = ["-l", "-c", "\(command) \(shellQuoted(argument))"]
+        let process = shell(command, appending: argument)
         process.standardError = FileHandle.standardError
 
         let stdoutPipe = Pipe()
@@ -45,6 +42,34 @@ package enum ShellCommand {
         writer.wait()
 
         return CommandResult(status: process.terminationStatus, stdout: output)
+    }
+
+    /// Start `command` with `argument` appended and return without waiting for it to exit.
+    ///
+    /// stdout and stderr go to `log`, the only place its outcome shows up: the caller does not follow the run.
+    @discardableResult
+    package static func launch(_ command: String, appending argument: String, log: URL) throws -> Process {
+        let process = shell(command, appending: argument)
+        guard FileManager.default.createFile(atPath: log.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: log.path])
+        }
+        let output = try FileHandle(forWritingTo: log)
+        // The child keeps its own copy of the descriptor, so ours can go as soon as it has started.
+        defer { try? output.close() }
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = output
+
+        try process.run()
+        return process
+    }
+
+    private static func shell(_ command: String, appending argument: String) -> Process {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: loginShell)
+        // A login shell, because a launchd-started hook gets a PATH that cannot find user-installed tools.
+        process.arguments = ["-l", "-c", "\(command) \(shellQuoted(argument))"]
+        return process
     }
 
     /// Quote `value` as one word for a POSIX shell.
