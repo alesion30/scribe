@@ -13,7 +13,12 @@ let package = Package(
             dependencies: [
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 "WhisperCpp",
-            ],
+                "ScribeKit",
+            ]
+        ),
+        // Recording without whisper, so an app that only records does not have to ship whisper.framework.
+        .target(
+            name: "ScribeKit",
             linkerSettings: [
                 .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("AVFoundation"),
@@ -28,8 +33,12 @@ let package = Package(
         ),
         .testTarget(
             name: "scribeTests",
-            dependencies: ["scribe"],
+            dependencies: ["scribe", "ScribeKit"],
             resources: [.copy("Fixtures")]
+        ),
+        .testTarget(
+            name: "ScribeKitTests",
+            dependencies: ["ScribeKit"]
         ),
     ]
 )

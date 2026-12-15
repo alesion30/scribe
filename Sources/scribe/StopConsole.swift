@@ -1,4 +1,5 @@
 import Foundation
+import ScribeKit
 
 // MARK: - Prompt
 

@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import Accelerate
-@testable import scribe
+@testable import ScribeKit
 
 /// Tests for the post-capture path: mixing the per-source recordings into the
 /// final WAV must produce what the old in-memory pipeline produced.

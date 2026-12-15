@@ -1,4 +1,5 @@
 import Foundation
+import ScribeKit
 import whisper
 
 enum WhisperError: LocalizedError {

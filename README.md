@@ -369,7 +369,7 @@ scribe transcribe ~/.scribe/recordings/2025-01-15_14-30-00.mic.wav
 
 ### テスト
 
-ユニットテストと結合テストは `Tests/scribeTests/` にある。
+ユニットテストと結合テストは `Tests/` にある。録音まわり（`ScribeKit`）のテストは `Tests/ScribeKitTests/`、CLI と文字起こしのテストは `Tests/scribeTests/` に置く。
 
 ```bash
 mise run test    # swift test
@@ -442,7 +442,7 @@ mise run smoke                                        # 既定: 天気サンプ�
 
 ### フィクスチャの再生成
 
-フィクスチャは `Tests/scribeTests/Fixtures/` にコミットしてある。macOS の `say`（Kyoko の音声）で再生成するには次を実行する。
+フィクスチャは `Tests/scribeTests/Fixtures/` にコミットしてある。`ScribeKitTests` も同じファイルをこの場所から直接読む。macOS の `say`（Kyoko の音声）で再生成するには次を実行する。
 
 ```bash
 ./scripts/generate-fixtures.sh
@@ -458,6 +458,8 @@ scribe は次の技術で構成している。
 - **[whisper.cpp](https://github.com/ggml-org/whisper.cpp)** — OpenAI Whisper の C/C++ 実装。XCFramework として組み込み、Metal GPU アクセラレーションを利用する
 - **[Swift Argument Parser](https://github.com/apple/swift-argument-parser)** — 型安全な CLI 引数のパース
 - **[Accelerate (vDSP)](https://developer.apple.com/documentation/accelerate/vdsp)** — ハードウェアアクセラレーションによる音声信号処理
+
+録音（キャプチャ、ミックス、WAV の読み書き）は whisper に依存しない `ScribeKit` ライブラリ（`Sources/ScribeKit/`）にまとめてある。CLI（`Sources/scribe/`）はその上に文字起こしとサブコマンドを載せている。
 
 ## ライセンス
 

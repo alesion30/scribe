@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import Accelerate
-@testable import scribe
+@testable import ScribeKit
 
 /// Tests for the streaming capture primitives: incremental WAV writing and
 /// chunk-by-chunk resampling.

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import scribe
+@testable import ScribeKit
 
 /// Tests for `AudioWriter`'s WAV writer and its fallback parser, covering the
 /// header layout, the Float/Int16 conversions, and the malformed files the
@@ -321,10 +321,13 @@ struct WAVFileIOTests {
         arguments: ["sample_weather_ja", "sample_meeting_ja", "sample_thanks_ja"]
     )
     func fallbackParserMatchesAVAudioFile(fixture: String) throws {
-        let url = try #require(
-            Bundle.module.url(forResource: fixture, withExtension: "wav", subdirectory: "Fixtures"),
-            "Fixture \(fixture).wav is missing"
-        )
+        // Read in place from scribeTests: SwiftPM copies a symlinked resource directory as the
+        // link itself on some toolchains, and the relative link then points nowhere in the bundle.
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("../scribeTests/Fixtures/\(fixture).wav")
+            .standardizedFileURL
+        try #require(FileManager.default.fileExists(atPath: url.path), "Fixture \(fixture).wav is missing")
 
         let parsed = try AudioWriter.readRawWAV(from: url)
         let viaAVFoundation = try AudioWriter.readWAV(from: url.path)

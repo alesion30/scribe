@@ -1,5 +1,5 @@
 import Testing
-@testable import scribe
+@testable import ScribeKit
 
 /// Tests for placing one source's buffers on the host clock while it streams to disk.
 @Suite("Capture Timeline")
