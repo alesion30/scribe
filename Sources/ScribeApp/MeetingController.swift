@@ -198,18 +198,18 @@ final class MeetingController {
     private func captureInterrupted(_ error: any Error, in directory: MeetingDirectory) {
         guard active?.directory == directory else { return }
         Log.error("Recording stopped partway: \(error.localizedDescription)")
-        notifier.show(title: "録音が途中で止まりました", body: "\(error.localizedDescription)\nここまでの録音を保存します。")
+        notifier.show(title: "録音が途中で止まりました", body: "\(Self.captureFailureMessage(error))\nここまでの録音を保存します。")
         execute(coordinator.captureStopped(), now: Date())
     }
 
     private func reportStartFailure(_ error: any Error) {
         Log.error("Recording could not start: \(error.localizedDescription)")
         execute(coordinator.recordingStartFailed(), now: Date())
-        notifier.show(title: "録音を開始できませんでした", body: Self.startFailureMessage(error))
+        notifier.show(title: "録音を開始できませんでした", body: Self.captureFailureMessage(error))
     }
 
     /// ScribeKit's messages tell a terminal user what to do; the fix for the app is different.
-    private static func startFailureMessage(_ error: any Error) -> String {
+    private static func captureFailureMessage(_ error: any Error) -> String {
         switch error as? AudioCaptureError {
         case .screenRecordingPermissionDenied, .noDisplayFound, .screenRecordingUnavailable:
             // Some macOS versions apply a new screen recording grant only to a process started after it.
