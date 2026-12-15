@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import ScribeKit
 
-@Suite("Shell Command")
+@Suite("Shell Command", .timeLimit(.minutes(1)))
 struct ShellCommandTests {
 
     @Test("末尾に足した引数は空白や引用符を含んでも 1 語として届く")

@@ -20,13 +20,16 @@ package enum ShellCommand {
         process.arguments = ["-l", "-c", "\(command) \(shellQuoted(argument))"]
         process.standardError = FileHandle.standardError
 
-        let stdoutPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        let stdinPipe = input.map { _ in Pipe() }
-        // Never the terminal: a command that waits on stdin would hang a run nobody is watching.
-        process.standardInput = stdinPipe ?? FileHandle.nullDevice
-
-        try process.run()
+        let (stdoutPipe, stdinPipe) = try spawnLock.withLock {
+            let stdoutPipe = Pipe()
+            let stdinPipe = input.map { _ in Pipe() }
+            closeOnExec([stdoutPipe, stdinPipe].compactMap(\.self))
+            process.standardOutput = stdoutPipe
+            // Never the terminal: a command that waits on stdin would hang a run nobody is watching.
+            process.standardInput = stdinPipe ?? FileHandle.nullDevice
+            try process.run()
+            return (stdoutPipe, stdinPipe)
+        }
 
         let writer = DispatchGroup()
         if let input, let stdinPipe {
@@ -45,6 +48,23 @@ package enum ShellCommand {
         writer.wait()
 
         return CommandResult(status: process.terminationStatus, stdout: output)
+    }
+
+    /// Held from creating a command's pipes until it has started, so no other command spawned
+    /// meanwhile can inherit them.
+    private static let spawnLock = NSLock()
+
+    /// Keep pipes out of every child but the one they are handed to.
+    ///
+    /// Foundation creates pipes that any child spawned meanwhile inherits. When two commands run at
+    /// once, each then holds the other's stdin open, neither sees EOF, and both wait forever. The
+    /// intended child still gets its ends: they are duplicated onto 0 and 1, which clears the flag.
+    private static func closeOnExec(_ pipes: [Pipe]) {
+        for pipe in pipes {
+            for handle in [pipe.fileHandleForReading, pipe.fileHandleForWriting] {
+                _ = fcntl(handle.fileDescriptor, F_SETFD, FD_CLOEXEC)
+            }
+        }
     }
 
     /// Quote `value` as one word for a POSIX shell.
