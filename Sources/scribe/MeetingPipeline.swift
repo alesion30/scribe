@@ -175,7 +175,9 @@ struct MeetingPipeline {
     private func resumeCommand(for meeting: MeetingDirectory) -> String {
         let meetingsDir = URL(fileURLWithPath: config.resolvedMeetingsDir).resolvingSymlinksInPath().path
         let parent = meeting.url.resolvingSymlinksInPath().deletingLastPathComponent().path
-        return parent == meetingsDir ? "scribe retry \(meeting.id)" : "scribe process \(ShellCommand.shellQuoted(meeting.url.path))"
+        return parent == meetingsDir
+            ? "scribe retry \(ShellCommand.shellWord(meeting.id))"
+            : "scribe process \(ShellCommand.shellWord(meeting.url.path))"
     }
 
     private func meetingLabel(_ meeting: MeetingDirectory) -> String {
