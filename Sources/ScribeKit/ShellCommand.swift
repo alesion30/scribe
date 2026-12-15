@@ -37,24 +37,23 @@ package enum ShellCommand {
         }
 
         let commandLine = "\(command) \(shellQuoted(argument))"
-        let process = Process()
-        // A login shell, because a launchd-started hook gets a PATH that cannot find user-installed tools.
-        process.executableURL = URL(fileURLWithPath: shellPath)
-        process.standardError = FileHandle.standardError
+        let process: Process
         if posixShells.contains(URL(fileURLWithPath: shellPath).lastPathComponent) {
             // The files are wired to the command alone, so what the shell's login and logout files print
             // goes to stderr instead of into a summary or after an upload's URL. The newline before the
             // brace keeps a trailing comment in the command from swallowing it.
-            process.arguments = ["-l", "-c", "{ \(commandLine)\n} <\(shellQuoted(stdinPath)) >\(shellQuoted(stdoutFile.path))"]
+            process = shell("{ \(commandLine)\n} <\(shellQuoted(stdinPath)) >\(shellQuoted(stdoutFile.path))", path: shellPath)
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = FileHandle.standardError
         } else {
             // fish before 4.1 has no { } group to wrap the command in, so the files go to the shell
             // itself, and anything its login files print lands in the result as well.
-            process.arguments = ["-l", "-c", commandLine]
+            process = shell(commandLine, path: shellPath)
             process.standardInput = try FileHandle(forReadingFrom: URL(fileURLWithPath: stdinPath))
             process.standardOutput = try FileHandle(forWritingTo: stdoutFile)
         }
+
+        process.standardError = FileHandle.standardError
 
         try process.run()
         process.waitUntilExit()
@@ -64,6 +63,34 @@ package enum ShellCommand {
 
     /// Login shells that parse the POSIX `{ }` group and redirections `run` wraps a command in.
     private static let posixShells: Set<String> = ["sh", "bash", "zsh", "dash", "ksh"]
+
+    /// Start `command` with `argument` appended and return without waiting for it to exit.
+    ///
+    /// stdout and stderr go to `log`, the only place its outcome shows up: the caller does not follow the run.
+    @discardableResult
+    package static func launch(_ command: String, appending argument: String, log: URL) throws -> Process {
+        let process = shell("\(command) \(shellQuoted(argument))")
+        guard FileManager.default.createFile(atPath: log.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: log.path])
+        }
+        let output = try FileHandle(forWritingTo: log)
+        // The child keeps its own copy of the descriptor, so ours can go as soon as it has started.
+        defer { try? output.close() }
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = output
+
+        try process.run()
+        return process
+    }
+
+    private static func shell(_ script: String, path: String = loginShell) -> Process {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        // A login shell, because a launchd-started hook gets a PATH that cannot find user-installed tools.
+        process.arguments = ["-l", "-c", script]
+        return process
+    }
 
     /// Quote `value` as one word for a POSIX shell.
     package static func shellQuoted(_ value: String) -> String {

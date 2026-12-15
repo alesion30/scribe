@@ -67,6 +67,7 @@ package struct MeetingDirectory: Equatable, Sendable {
     package static let audioFile = "audio.wav"
     package static let summaryFile = "summary.md"
     package static let urlFile = "url.txt"
+    package static let hookLogFile = "hook.log"
     package static let lockFile = ".lock"
 
     package static func transcriptFile(_ format: TranscriptFormat) -> String {

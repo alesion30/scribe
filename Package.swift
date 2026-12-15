@@ -27,6 +27,10 @@ let package = Package(
                 .linkedFramework("AppKit"),
             ]
         ),
+        .executableTarget(
+            name: "ScribeApp",
+            dependencies: ["ScribeKit"]
+        ),
         .binaryTarget(
             name: "WhisperCpp",
             url: "https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.3/whisper-v1.8.3-xcframework.zip",

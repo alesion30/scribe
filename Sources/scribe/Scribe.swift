@@ -529,7 +529,8 @@ private func performRecording(
 
     session.start(
         onStarted: { Log.status(StopConsole.recordingHint) },
-        onFailure: { stopSignal.signal(.failed($0)) }
+        onFailure: { stopSignal.signal(.failed($0)) },
+        onInterrupted: { stopSignal.signal(.failed($0)) }
     )
 
     // Wait for the stop key, for Ctrl+C, or for capture to give up before it ever started
