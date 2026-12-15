@@ -71,9 +71,13 @@ final class TranscriptWriter {
     }
 
     /// Close the file and report where the transcript ended up. No-op for stdout.
-    func close() {
+    ///
+    /// - Parameter announce: false when the file is a `.partial` the caller renames and reports itself.
+    func close(announce: Bool = true) {
         guard let path else { return }
         try? handle.close()
-        Log.status("Transcript written to: \(path)")
+        if announce {
+            Log.status("Transcript written to: \(path)")
+        }
     }
 }

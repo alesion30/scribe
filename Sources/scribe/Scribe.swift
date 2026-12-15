@@ -31,7 +31,9 @@ struct Scribe: AsyncParsableCommand {
             DefaultCommand.self,
             Record.self,
             Transcribe.self,
-            Model.self
+            Model.self,
+            ProcessMeeting.self,
+            Retry.self
         ],
         defaultSubcommand: DefaultCommand.self
     )
@@ -389,7 +391,7 @@ extension Scribe.Model {
 // MARK: - Shared Helpers
 
 /// Resolved configuration combining CLI options, config.json, and built-in defaults.
-private struct ResolvedConfig {
+struct ResolvedConfig {
     let model: String
     let language: String
     let format: TranscriptFormat
@@ -398,10 +400,12 @@ private struct ResolvedConfig {
     let noMic: Bool
     let noSystem: Bool
     let recordingsDir: String
+    /// config.json as loaded, for the settings no CLI flag overrides.
+    let file: ScribeConfig
 }
 
 /// Resolve configuration: CLI option > config.json > built-in default.
-private func resolveConfig(
+func resolveConfig(
     global: GlobalOptions,
     model: String? = nil,
     language: String? = nil,
@@ -428,7 +432,8 @@ private func resolveConfig(
         chunkLength: chunkLength ?? fileConfig.resolvedChunkLength,
         noMic: noMic || fileConfig.resolvedNoMic,
         noSystem: noSystem || fileConfig.resolvedNoSystem,
-        recordingsDir: fileConfig.resolvedRecordingsDir
+        recordingsDir: fileConfig.resolvedRecordingsDir,
+        file: fileConfig
     )
 
     Log.status("Config:")
@@ -565,7 +570,7 @@ private func reportAbortedRecording(_ recording: RecordingResult) -> RunAborted 
 /// Transcribe audio samples using whisper.cpp and forward each decoded segment immediately.
 /// Downloads the model first if it is a known model that hasn't been fetched yet.
 @discardableResult
-private func performTranscription(
+func performTranscription(
     samples: [Float],
     config: ResolvedConfig,
     showProgress: Bool,
