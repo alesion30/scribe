@@ -35,7 +35,7 @@ struct MeetingPipeline {
                 notify(Notice(
                     kind: .failed,
                     title: "Meeting processing failed",
-                    body: "\(label): \(error.localizedDescription) Run: scribe retry \(meeting.id)",
+                    body: "\(label): \(error.localizedDescription) Run: \(resumeCommand(for: meeting))",
                     meetingId: meeting.id
                 ))
             }
@@ -65,10 +65,11 @@ struct MeetingPipeline {
         defer { lock.release() }
 
         if summarizer != nil {
-            // Checked up front, so a mistyped name fails now rather than after a long transcription.
-            _ = try summarizeCommands()
             if meeting.contains(MeetingDirectory.summaryFile) {
                 Log.warning("--summarizer is ignored: \(meeting.id) already has \(MeetingDirectory.summaryFile). Delete it to summarize again.")
+            } else {
+                // Checked up front, so a mistyped name fails now rather than after a long transcription.
+                _ = try summarizeCommands()
             }
         }
 
@@ -108,6 +109,10 @@ struct MeetingPipeline {
 
     private func summarizeStage(_ meeting: MeetingDirectory) throws {
         let candidates = try summarizeCommands()
+        // A url.txt from before points at the old summary, so the new one has to be uploaded again.
+        if meeting.contains(MeetingDirectory.urlFile) {
+            try FileManager.default.removeItem(at: meeting.file(MeetingDirectory.urlFile))
+        }
         guard let transcript = meeting.existingTranscript(preferring: format) else {
             throw PipelineError.missingTranscript(meeting.url.path)
         }
@@ -165,6 +170,13 @@ struct MeetingPipeline {
     }
 
     // MARK: - Notices
+
+    /// `retry` looks only under meetingsDir, so a meeting processed from anywhere else is resumed by its path.
+    private func resumeCommand(for meeting: MeetingDirectory) -> String {
+        let meetingsDir = URL(fileURLWithPath: config.resolvedMeetingsDir).resolvingSymlinksInPath().path
+        let parent = meeting.url.resolvingSymlinksInPath().deletingLastPathComponent().path
+        return parent == meetingsDir ? "scribe retry \(meeting.id)" : "scribe process \(ShellCommand.shellQuoted(meeting.url.path))"
+    }
 
     private func meetingLabel(_ meeting: MeetingDirectory) -> String {
         let meta = (try? Data(contentsOf: meeting.file(MeetingDirectory.metaFile))).flatMap { try? MeetingMeta.decode(from: $0) }

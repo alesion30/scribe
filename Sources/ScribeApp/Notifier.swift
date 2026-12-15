@@ -5,8 +5,10 @@ import UserNotifications
 /// What the user chose on a notification, as values that can cross to the main actor.
 enum NotificationResponse: Sendable {
     case startRecording(EventOccurrence)
-    case stopAndSave
-    case continueRecording
+    /// The recording carries the meeting id the prompt was asked for, so a prompt left over from an
+    /// earlier recording cannot stop or snooze the one running now.
+    case stopAndSave(recording: String)
+    case continueRecording(recording: String)
     case open(URL)
 }
 
@@ -25,6 +27,7 @@ private enum Action {
 private enum UserInfoKey {
     static let eventID = "eventID"
     static let eventStart = "eventStart"
+    static let recording = "recording"
     static let open = "open"
 }
 
@@ -93,11 +96,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         withdraw(Self.startPromptID(occurrence))
     }
 
-    func promptEnd(meetingTitle: String?) {
+    func promptEnd(meetingTitle: String?, recording: String) {
         let content = UNMutableNotificationContent()
         content.title = "会議は終わりましたか？"
         content.body = meetingTitle ?? ""
         content.categoryIdentifier = Category.endPrompt
+        content.userInfo = [UserInfoKey.recording: recording]
         post(content, identifier: Self.endPromptID)
     }
 
@@ -167,9 +171,11 @@ private extension NotificationResponse {
                   let start = userInfo[UserInfoKey.eventStart] as? Double else { return nil }
             self = .startRecording(EventOccurrence(id: id, start: Date(timeIntervalSinceReferenceDate: start)))
         case Action.stopAndSave:
-            self = .stopAndSave
+            guard let recording = userInfo[UserInfoKey.recording] as? String else { return nil }
+            self = .stopAndSave(recording: recording)
         case Action.continueRecording:
-            self = .continueRecording
+            guard let recording = userInfo[UserInfoKey.recording] as? String else { return nil }
+            self = .continueRecording(recording: recording)
         case UNNotificationDefaultActionIdentifier:
             guard let string = userInfo[UserInfoKey.open] as? String, let url = URL(string: string) else { return nil }
             self = .open(url)

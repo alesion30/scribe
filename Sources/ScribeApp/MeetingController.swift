@@ -98,9 +98,11 @@ final class MeetingController {
         switch response {
         case .startRecording(let occurrence):
             execute(coordinator.startFromPrompt(occurrence, now: now), now: now)
-        case .stopAndSave:
+        case .stopAndSave(let recording):
+            guard recording == active?.directory.id else { return }
             execute(coordinator.stopAndSave(), now: now)
-        case .continueRecording:
+        case .continueRecording(let recording):
+            guard recording == active?.directory.id else { return }
             execute(coordinator.continueRecording(now: now), now: now)
         case .open(let url):
             NSWorkspace.shared.open(url)
@@ -120,7 +122,9 @@ final class MeetingController {
             case .startRecording(let info):
                 startRecording(info, at: now)
             case .promptEnd:
-                notifier.promptEnd(meetingTitle: active?.info.title)
+                if let active {
+                    notifier.promptEnd(meetingTitle: active.info.title, recording: active.directory.id)
+                }
             case .withdrawEndPrompt:
                 notifier.withdrawEndPrompt()
             case .stopRecording(let reason):
@@ -168,6 +172,9 @@ final class MeetingController {
             onStarted: {},
             onFailure: { [weak self] error in
                 Task { @MainActor in self?.captureFailed(error, in: directory) }
+            },
+            onInterrupted: { [weak self] error in
+                Task { @MainActor in self?.captureInterrupted(error, in: directory) }
             }
         )
     }
@@ -185,6 +192,14 @@ final class MeetingController {
         // Capture never went live, so what is left is no meeting; kept, it would be reported as one left behind.
         try? FileManager.default.removeItem(at: directory.url)
         reportStartFailure(error)
+    }
+
+    /// Capture was live, so the audio up to here is a meeting worth saving, not a failed start to throw away.
+    private func captureInterrupted(_ error: any Error, in directory: MeetingDirectory) {
+        guard active?.directory == directory else { return }
+        Log.error("Recording stopped partway: \(error.localizedDescription)")
+        notifier.show(title: "録音が途中で止まりました", body: "\(error.localizedDescription)\nここまでの録音を保存します。")
+        execute(coordinator.captureStopped(), now: Date())
     }
 
     private func reportStartFailure(_ error: any Error) {

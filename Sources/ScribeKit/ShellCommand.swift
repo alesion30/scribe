@@ -14,9 +14,6 @@ package enum ShellCommand {
     ///
     /// stderr goes straight to ours, so whatever the command reports reaches the user unchanged.
     package static func run(_ command: String, appending argument: String, stdin input: Data?) throws -> CommandResult {
-        let process = shell(command, appending: argument)
-        process.standardError = FileHandle.standardError
-
         // Files, not pipes: a pipe needs another thread to feed it while this one waits, and when every
         // thread is waiting in here, as with several commands on a small machine, none is left to do it.
         let files = FileManager.default.temporaryDirectory.appendingPathComponent("scribe-\(UUID().uuidString)")
@@ -25,16 +22,23 @@ package enum ShellCommand {
 
         let stdoutFile = files.appendingPathComponent("stdout")
         try Data().write(to: stdoutFile)
-        process.standardOutput = try FileHandle(forWritingTo: stdoutFile)
-
+        // Never the terminal: a command that waits on stdin would hang a run nobody is watching.
+        var stdinPath = "/dev/null"
         if let input {
             let stdinFile = files.appendingPathComponent("stdin")
             try input.write(to: stdinFile)
-            process.standardInput = try FileHandle(forReadingFrom: stdinFile)
-        } else {
-            // Never the terminal: a command that waits on stdin would hang a run nobody is watching.
-            process.standardInput = FileHandle.nullDevice
+            stdinPath = stdinFile.path
         }
+
+        // The files are wired to the command alone, so what the shell's login and logout files print
+        // goes to stderr instead of into a summary or after an upload's URL. The newline before the
+        // brace keeps a trailing comment in the command from swallowing it.
+        let process = shell(
+            "{ \(command) \(shellQuoted(argument))\n} <\(shellQuoted(stdinPath)) >\(shellQuoted(stdoutFile.path))"
+        )
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.standardError
+        process.standardError = FileHandle.standardError
 
         try process.run()
         process.waitUntilExit()
@@ -47,7 +51,7 @@ package enum ShellCommand {
     /// stdout and stderr go to `log`, the only place its outcome shows up: the caller does not follow the run.
     @discardableResult
     package static func launch(_ command: String, appending argument: String, log: URL) throws -> Process {
-        let process = shell(command, appending: argument)
+        let process = shell("\(command) \(shellQuoted(argument))")
         guard FileManager.default.createFile(atPath: log.path, contents: nil) else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: log.path])
         }
@@ -62,11 +66,11 @@ package enum ShellCommand {
         return process
     }
 
-    private static func shell(_ command: String, appending argument: String) -> Process {
+    private static func shell(_ script: String) -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: loginShell)
         // A login shell, because a launchd-started hook gets a PATH that cannot find user-installed tools.
-        process.arguments = ["-l", "-c", "\(command) \(shellQuoted(argument))"]
+        process.arguments = ["-l", "-c", script]
         return process
     }
 

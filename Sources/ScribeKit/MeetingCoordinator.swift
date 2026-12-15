@@ -47,6 +47,8 @@ package struct MeetingInfo: Sendable, Equatable {
 package enum StopReason: Sendable, Equatable {
     case user
     case maxDuration
+    /// Capture ended on its own partway through; what it got is saved like any other stop.
+    case captureStopped
 }
 
 package enum MeetingEffect: Sendable, Equatable {
@@ -161,6 +163,12 @@ package struct MeetingCoordinator: Sendable {
         recording.endPrompt = .snoozed(until: now.addingTimeInterval(Self.endPromptInterval))
         state = .recording(recording)
         return []
+    }
+
+    /// Capture ended on its own after it went live, so the recording stops with what it has.
+    package mutating func captureStopped() -> [MeetingEffect] {
+        guard case .recording(let recording) = state else { return [] }
+        return stop(recording, reason: .captureStopped)
     }
 
     /// Capture could not be set up, so nothing was recorded and there is nothing to stop.
