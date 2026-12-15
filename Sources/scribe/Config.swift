@@ -1,4 +1,5 @@
 import Foundation
+import ScribeKit
 
 /// Configuration for the scribe CLI tool.
 /// All properties are optional; built-in defaults are used for any missing values.

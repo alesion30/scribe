@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import scribe
+@testable import ScribeKit
 
 /// Tests for what starting and stopping a capture session agree on.
 ///

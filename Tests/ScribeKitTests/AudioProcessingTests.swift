@@ -1,6 +1,6 @@
 import Testing
 import Accelerate
-@testable import scribe
+@testable import ScribeKit
 
 /// Tests for the audio processing pipeline, focusing on the offline meeting
 /// transcription accuracy fix (silent source detection before mixing).

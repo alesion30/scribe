@@ -1,4 +1,5 @@
 import Testing
+import ScribeKit
 @testable import scribe
 
 /// How a recording is split across `whisper_full` calls; the ranges must cover it exactly once.

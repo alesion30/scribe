@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import ScribeKit
 
 // MARK: - Global Options
 
@@ -448,14 +449,7 @@ private func setupVerbose(_ global: GlobalOptions) {
     configureWhisperLogging(verbose: global.verbose)
 }
 
-/// A finished recording session and the wall-clock span it covered.
-private struct RecordingResult {
-    let samples: [Float]
-    /// nil when nothing was captured and no file was written.
-    let wavPath: String?
-    let startedAt: Date
-    let endedAt: Date
-
+extension RecordingResult {
     /// Span for the "saved to" line, e.g. "10:01:33 → 12:09:21, 2h 7m 48s".
     var spanDescription: String {
         let clock = DateFormatter()
@@ -508,12 +502,14 @@ private func performRecording(
     let startedAt = Date()
     let output = wavPath.map { ($0 as NSString).expandingTildeInPath }
         ?? defaultWavPath(startedAt: startedAt, in: config.recordingsDir)
-    let paths = RecordingPaths(output: output)
-    try paths.prepareDirectory()
+    let session = try RecordingSession(
+        output: output,
+        startedAt: startedAt,
+        captureMic: captureMic,
+        captureSystem: captureSystem
+    )
 
-    let capture = AudioCapture(captureMic: captureMic, captureSystem: captureSystem, paths: paths)
-
-    Log.status("Recording to: \(paths.output)")
+    Log.status("Recording to: \(session.output)")
 
     let stopSignal = StopSignal()
 
@@ -528,17 +524,10 @@ private func performRecording(
     let console = try StopConsole(stopSignal: stopSignal)
     defer { console.stop() } // whatever happens below, the terminal goes back
 
-    // Start capture in background
-    let captureTask = Task {
-        do {
-            try await capture.startCapture {
-                Log.status(StopConsole.recordingHint)
-            }
-        } catch {
-            // startCapture only throws while setting up, so this never races a real recording.
-            stopSignal.signal(.failed(error))
-        }
-    }
+    session.start(
+        onStarted: { Log.status(StopConsole.recordingHint) },
+        onFailure: { stopSignal.signal(.failed($0)) }
+    )
 
     // Wait for the stop key, for Ctrl+C, or for capture to give up before it ever started
     let reason = await stopSignal.wait()
@@ -550,34 +539,12 @@ private func performRecording(
     interrupts.release()
 
     if case .failed(let error) = reason {
-        captureTask.cancel()
-        reportKeptSources(capture.stopCapture().sources)
+        session.abandon()
         throw error
     }
 
-    // Stop capture and close the per-source recordings
     Log.status("") // separate the recording prompts from what comes next
-    let result = capture.stopCapture()
-    let endedAt = Date()
-
-    // Cancel capture task
-    captureTask.cancel()
-
-    let samples: [Float]
-    do {
-        samples = try RecordingFinalizer.finalize(result, to: paths.output)
-    } catch {
-        Log.error("Failed to write \(paths.output): \(error.localizedDescription)")
-        reportKeptSources(result.sources)
-        throw error
-    }
-
-    let recording = RecordingResult(
-        samples: samples,
-        wavPath: samples.isEmpty ? nil : paths.output,
-        startedAt: startedAt,
-        endedAt: endedAt
-    )
+    let recording = try session.finish()
 
     // Ctrl+C ends the run here, but the audio captured up to it is still worth keeping.
     if case .aborted = reason {
@@ -585,13 +552,6 @@ private func performRecording(
     }
 
     return recording
-}
-
-/// Report the per-source recordings left behind when the mixed WAV never happened.
-private func reportKeptSources(_ sources: [CapturedSource]) {
-    for source in sources {
-        Log.status("  Source recording kept: \(source.path)")
-    }
 }
 
 /// Say where an aborted recording ended up, then hand the abort to the command that can exit.

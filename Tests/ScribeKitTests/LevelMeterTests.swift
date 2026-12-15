@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import Accelerate
-@testable import scribe
+@testable import ScribeKit
 
 /// Tests for the level statistic the mix decisions are made from.
 ///

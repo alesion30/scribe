@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import scribe
+@testable import ScribeKit
 
 /// Tests for `AudioWriter`'s WAV writer and its fallback parser, covering the
 /// header layout, the Float/Int16 conversions, and the malformed files the

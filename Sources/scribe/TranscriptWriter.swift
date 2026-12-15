@@ -1,4 +1,5 @@
 import Foundation
+import ScribeKit
 
 /// Streams transcript segments to stdout or a file as whisper decodes them.
 ///

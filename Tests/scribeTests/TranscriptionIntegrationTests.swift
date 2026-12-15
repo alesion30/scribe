@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import ScribeKit
 @testable import scribe
 
 /// End-to-end regression tests for the transcription pipeline.

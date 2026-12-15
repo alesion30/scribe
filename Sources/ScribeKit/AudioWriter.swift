@@ -3,9 +3,9 @@ import CoreMedia
 import Accelerate
 
 /// Handles WAV file writing, audio format conversion, mixing, and noise reduction.
-struct AudioWriter {
+package struct AudioWriter {
     /// Target format for whisper.cpp: 16kHz, mono, 16-bit signed PCM.
-    static let sampleRate: Double = 16000
+    package static let sampleRate: Double = 16000
     static let channels: AVAudioChannelCount = 1
 
     // MARK: - Sample Extraction
@@ -394,7 +394,7 @@ struct AudioWriter {
 
     /// Extract a time range from 16kHz mono samples.
     /// A range running past the end is clamped to the last sample, mirroring `ffmpeg -t`.
-    static func slice(_ samples: [Float], startSeconds: Double, durationSeconds: Double? = nil) -> [Float] {
+    package static func slice(_ samples: [Float], startSeconds: Double, durationSeconds: Double? = nil) -> [Float] {
         guard !samples.isEmpty else { return [] }
 
         // Clamp in seconds first: converting an out-of-range Double to Int traps.
@@ -433,7 +433,7 @@ struct AudioWriter {
     }
 
     /// Read WAV file and return Float samples normalized to [-1, 1].
-    static func readWAV(from path: String) throws -> [Float] {
+    package static func readWAV(from path: String) throws -> [Float] {
         let url = URL(fileURLWithPath: path)
 
         // Try reading with AVAudioFile first for broader format support
