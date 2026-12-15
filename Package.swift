@@ -24,6 +24,7 @@ let package = Package(
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("CoreMedia"),
                 .linkedFramework("Accelerate"),
+                .linkedFramework("AppKit"),
             ]
         ),
         .binaryTarget(

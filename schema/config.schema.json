@@ -51,6 +51,41 @@
       "description": "Seconds of audio per whisper call. whisper normalizes the spectrogram across its whole input, so feeding a long recording at once flattens quiet speech. Set to 0 to disable splitting.",
       "minimum": 0,
       "default": 600
+    },
+    "meetingsDir": {
+      "type": "string",
+      "description": "Directory holding one subdirectory per meeting, named by its recording start time. Defaults to ~/.scribe/meetings/.",
+      "default": "~/.scribe/meetings"
+    },
+    "hook": {
+      "type": "string",
+      "description": "Command run after a meeting is recorded, with the meeting directory appended as its last argument.",
+      "default": "scribe process"
+    },
+    "summarize": {
+      "type": "array",
+      "description": "Commands that turn a meeting into a Markdown summary, tried in order until one succeeds. Each reads the prompt, meta.json and the transcript on stdin and prints the summary on stdout; the meeting directory is appended as its last argument. Run through the login shell.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name used in logs and by 'scribe retry --summarizer'."
+          },
+          "command": {
+            "type": "string",
+            "description": "Shell command line."
+          }
+        },
+        "required": ["name", "command"],
+        "additionalProperties": false
+      },
+      "examples": [[{ "name": "primary", "command": "my-summarizer" }, { "name": "fallback", "command": "other-summarizer" }]]
+    },
+    "upload": {
+      "type": "string",
+      "description": "Command that saves a meeting somewhere else, given the meeting directory as its last argument. The last non-empty line of its stdout must be the URL of the saved copy. Run through the login shell.",
+      "examples": ["my-uploader"]
     }
   },
   "additionalProperties": false
