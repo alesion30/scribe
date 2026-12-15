@@ -197,8 +197,8 @@ final class MeetingController {
     private static func startFailureMessage(_ error: any Error) -> String {
         switch error as? AudioCaptureError {
         case .screenRecordingPermissionDenied, .noDisplayFound, .screenRecordingUnavailable:
-            // macOS applies a new screen recording grant only to a process started after it.
-            return "システム設定 > プライバシーとセキュリティ > 画面収録とシステムオーディオ録音 で Scribe をオンにしてから、Scribe を再起動してください。"
+            // Some macOS versions apply a new screen recording grant only to a process started after it.
+            return "システム設定 > プライバシーとセキュリティ > 画面収録とシステムオーディオ録音 で Scribe をオンにしてください。オンにしても録音できないときは、Scribe を再起動してください。"
         default:
             return error.localizedDescription
         }
