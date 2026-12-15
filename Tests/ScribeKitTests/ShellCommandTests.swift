@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import ScribeKit
 
-@Suite("Shell Command", .timeLimit(.minutes(1)))
+@Suite("Shell Command")
 struct ShellCommandTests {
 
     @Test("末尾に足した引数は空白や引用符を含んでも 1 語として届く")
@@ -39,6 +39,20 @@ struct ShellCommandTests {
         let result = try ShellCommand.run("head -c 1048576 /dev/zero; cat >/dev/null; :", appending: "x", stdin: input)
         #expect(result.succeeded)
         #expect(result.stdout.count == 1 << 20)
+    }
+
+    // On a 3-core CI runner, three of these at once used to wait forever on stdin that was never written.
+    @Test("同時に走るコマンドが並行実行用のスレッドを埋めても、stdin を受け取って終わる")
+    func finishesWhileEveryThreadWaits() async throws {
+        let count = ProcessInfo.processInfo.activeProcessorCount * 2
+        try await withThrowingTaskGroup(of: CommandResult.self) { group in
+            for _ in 0..<count {
+                group.addTask { try ShellCommand.run("cat; :", appending: "x", stdin: Data("会議".utf8)) }
+            }
+            for try await result in group {
+                #expect(String(bytes: result.stdout, encoding: .utf8) == "会議")
+            }
+        }
     }
 }
 

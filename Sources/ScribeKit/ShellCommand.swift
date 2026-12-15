@@ -20,51 +20,29 @@ package enum ShellCommand {
         process.arguments = ["-l", "-c", "\(command) \(shellQuoted(argument))"]
         process.standardError = FileHandle.standardError
 
-        let (stdoutPipe, stdinPipe) = try spawnLock.withLock {
-            let stdoutPipe = Pipe()
-            let stdinPipe = input.map { _ in Pipe() }
-            closeOnExec([stdoutPipe, stdinPipe].compactMap(\.self))
-            process.standardOutput = stdoutPipe
+        // Files, not pipes: a pipe needs another thread to feed it while this one waits, and when every
+        // thread is waiting in here, as with several commands on a small machine, none is left to do it.
+        let files = FileManager.default.temporaryDirectory.appendingPathComponent("scribe-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: files) }
+
+        let stdoutFile = files.appendingPathComponent("stdout")
+        try Data().write(to: stdoutFile)
+        process.standardOutput = try FileHandle(forWritingTo: stdoutFile)
+
+        if let input {
+            let stdinFile = files.appendingPathComponent("stdin")
+            try input.write(to: stdinFile)
+            process.standardInput = try FileHandle(forReadingFrom: stdinFile)
+        } else {
             // Never the terminal: a command that waits on stdin would hang a run nobody is watching.
-            process.standardInput = stdinPipe ?? FileHandle.nullDevice
-            try process.run()
-            return (stdoutPipe, stdinPipe)
+            process.standardInput = FileHandle.nullDevice
         }
 
-        let writer = DispatchGroup()
-        if let input, let stdinPipe {
-            let handle = stdinPipe.fileHandleForWriting
-            // A command that exits without reading its input must fail on its own status, not kill us with SIGPIPE.
-            _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
-            DispatchQueue.global().async(group: writer) {
-                try? handle.write(contentsOf: input)
-                try? handle.close()
-            }
-        }
-
-        // Read while the input is still being written, or a command that answers early fills its pipe and deadlocks.
-        let output = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+        try process.run()
         process.waitUntilExit()
-        writer.wait()
 
-        return CommandResult(status: process.terminationStatus, stdout: output)
-    }
-
-    /// Held from creating a command's pipes until it has started, so no other command spawned
-    /// meanwhile can inherit them.
-    private static let spawnLock = NSLock()
-
-    /// Keep pipes out of every child but the one they are handed to.
-    ///
-    /// Foundation creates pipes that any child spawned meanwhile inherits. When two commands run at
-    /// once, each then holds the other's stdin open, neither sees EOF, and both wait forever. The
-    /// intended child still gets its ends: they are duplicated onto 0 and 1, which clears the flag.
-    private static func closeOnExec(_ pipes: [Pipe]) {
-        for pipe in pipes {
-            for handle in [pipe.fileHandleForReading, pipe.fileHandleForWriting] {
-                _ = fcntl(handle.fileDescriptor, F_SETFD, FD_CLOEXEC)
-            }
-        }
+        return CommandResult(status: process.terminationStatus, stdout: try Data(contentsOf: stdoutFile))
     }
 
     /// Quote `value` as one word for a POSIX shell.
