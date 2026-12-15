@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import ScribeKit
+import ScreenCaptureKit
 
 /// A recording between its start and its stop effect.
 private struct ActiveRecording {
@@ -210,11 +211,17 @@ final class MeetingController {
 
     /// ScribeKit's messages tell a terminal user what to do; the fix for the app is different.
     private static func captureFailureMessage(_ error: any Error) -> String {
+        // Some macOS versions apply a new screen recording grant only to a process started after it.
+        let grantAccess = "システム設定 > プライバシーとセキュリティ > 画面収録とシステムオーディオ録音 で Scribe をオンにしてください。オンにしても録音できないときは、Scribe を再起動してください。"
         switch error as? AudioCaptureError {
         case .screenRecordingPermissionDenied, .noDisplayFound, .screenRecordingUnavailable:
-            // Some macOS versions apply a new screen recording grant only to a process started after it.
-            return "システム設定 > プライバシーとセキュリティ > 画面収録とシステムオーディオ録音 で Scribe をオンにしてください。オンにしても録音できないときは、Scribe を再起動してください。"
+            return grantAccess
         default:
+            // A grant taken back mid-recording stops the stream with ScreenCaptureKit's own error, not ours.
+            let nsError = error as NSError
+            if nsError.domain == SCStreamErrorDomain, nsError.code == SCStreamError.Code.userDeclined.rawValue {
+                return grantAccess
+            }
             return error.localizedDescription
         }
     }
