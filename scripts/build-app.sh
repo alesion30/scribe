@@ -10,8 +10,14 @@ cd "$(dirname "$0")/.."
 
 PRODUCT="ScribeApp"
 APP=".build/Scribe.app"
-# Ad-hoc when unset. The grants follow the signature, and an ad-hoc one changes with every build.
-IDENTITY="${SCRIBE_CODESIGN_IDENTITY:--}"
+# The grants follow the signature, and an ad-hoc one changes with every build, so the fixed
+# identity from scripts/create-signing-identity.sh is the default. Without it the build still
+# works, signed ad-hoc, but macOS asks for every permission again after each rebuild.
+IDENTITY="${SCRIBE_CODESIGN_IDENTITY:-Scribe Local Signing}"
+if ! security find-certificate -c "$IDENTITY" > /dev/null 2>&1; then
+    echo "No certificate named '$IDENTITY'; signing ad-hoc. Run scripts/create-signing-identity.sh to keep permissions across builds." >&2
+    IDENTITY="-"
+fi
 
 # The app ships from the same source as the CLI, so it takes the CLI's version.
 # Anchoring on the leading indent keeps the pattern off the inversion: flags further down the file.
