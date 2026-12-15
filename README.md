@@ -15,6 +15,7 @@
 - **言語判定** — 自動判定、または ISO 639-1 コードでの明示指定
 - **タイムスタンプ付き出力** — プレーンテキストのほか、セグメントごとの時刻を持つ SRT / WebVTT を出力できる
 - **モデル管理** — whisper モデルのダウンロード・一覧・削除を CLI から実行
+- **会議の後処理** — 録音した会議を文字起こしし、設定した外部コマンドで要約・保存してから、ローカルの録音を消す。失敗した工程からやり直せる
 
 ## 動作要件
 
@@ -238,6 +239,124 @@ tail -f transcript.txt    # 別のシェルから
 
 文字起こしをファイルに出力する場合は、進捗率が標準エラー出力に表示される。既定の標準出力へ出す場合は、文字起こし結果自体が進捗になるため表示しない。
 
+### 会議を要約して保存する
+
+`scribe process` は、会議ディレクトリ（[会議ディレクトリ](#会議ディレクトリ)を参照）の録音を、文字起こし → 要約 → アップロード → 削除の順に進める。
+
+```bash
+scribe process ~/.scribe/meetings/2025-01-15_14-30-00
+```
+
+要約とアップロードは scribe 自身では行わず、設定ファイルの `summarize` と `upload` に書いたコマンドに任せる（[要約とアップロードのコマンド](#要約とアップロードのコマンド)を参照）。文字起こしの設定（`model`、`language`、`vad`、`chunkLength`、`format`）は、ほかのコマンドと同じく設定ファイルから読む。
+
+各工程は結果をファイルとして残し、結果のファイルがすでにある工程は飛ばす。すべての工程が済むと、会議ディレクトリをまとめて削除し、保存先の URL を通知する。
+
+途中の工程が失敗した場合は、終了コード 1 で終わり、会議ディレクトリをそのまま残す。通知には、やり直すためのコマンド `scribe retry <id>` が入る。
+
+#### 失敗した会議をやり直す
+
+```bash
+# 残っている会議と、次に実行する工程を一覧する
+scribe retry
+
+# 会議を、止まった工程から再開する
+scribe retry 2025-01-15_14-30-00
+
+# 要約コマンドを 1 つに絞って再開する（名前は summarize の name）
+scribe retry 2025-01-15_14-30-00 --summarizer fallback
+```
+
+```
+ID                   NEXT          AGE
+2025-01-15_14-30-00  upload        2h 5m
+
+Resume one with: scribe retry <id>
+```
+
+`--summarizer` が効くのは要約の工程だけ。`summary.md` がすでにある会議では警告を出して無視するので、別のコマンドで要約し直したいときは `summary.md` を消してから実行する。
+
+`<id>` は会議ディレクトリの名前で、`retry` は `meetingsDir` の下にある `<id>` を `scribe process` と同じ手順で処理する。失敗の原因（コマンドの終了コード、設定の不足など）は標準エラー出力に出るので、それを直してから実行し直す。済んだ工程はやり直さないので、アップロードだけが失敗した会議を再開しても、文字起こしと要約は繰り返さない。
+
+`process` と `retry` は、実行のたびに `meetingsDir` を確認し、7 日以上残っている会議があれば通知する。
+
+同じ会議ディレクトリに対して 2 つの実行が重ならないよう、`process` は会議ディレクトリの `.lock` をロックする。ほかの実行がロックを持っていれば、工程を進めずに終了する。
+
+#### 会議ディレクトリ
+
+会議ごとのディレクトリは `meetingsDir`（既定: `~/.scribe/meetings`）の下に、録音を開始した時刻（`yyyy-MM-dd_HH-mm-ss`）を名前として置く。この名前が会議の id になる。
+
+```
+~/.scribe/meetings/2025-01-15_14-30-00/
+├── meta.json        # 会議の情報。会議ディレクトリであることの目印
+├── audio.wav        # 録音
+├── transcript.txt   # 文字起こし（拡張子は format に従う）
+├── summary.md       # 要約コマンドの出力
+└── url.txt          # アップロードコマンドが返した URL
+```
+
+`meta.json` は次の形をとる。`title` はない場合 `null` にする。日時は ISO 8601 で書く。
+
+```json
+{
+  "title": "週次定例",
+  "start": "2025-01-15T05:30:00Z",
+  "end": "2025-01-15T06:00:00Z",
+  "attendees": ["alice@example.com", "bob@example.com"]
+}
+```
+
+手で録音した会議も、このディレクトリを作れば同じように処理できる。
+
+```bash
+id=2025-01-15_14-30-00
+dir=~/.scribe/meetings/$id
+mkdir -p "$dir"
+scribe record -o "$dir/audio.wav"
+cat > "$dir/meta.json" <<'JSON'
+{ "title": "週次定例", "start": "2025-01-15T05:30:00Z", "end": "2025-01-15T06:00:00Z", "attendees": [] }
+JSON
+scribe process "$dir"
+```
+
+次に実行する工程は、どのファイルがあるかだけで決まる。
+
+| 工程 | 結果のファイル |
+|---|---|
+| 文字起こし | `transcript.txt` / `transcript.srt` / `transcript.vtt` のいずれか |
+| 要約 | `summary.md` |
+| アップロード | `url.txt` |
+| 削除 | （会議ディレクトリごと消す） |
+
+結果はいったん `<ファイル名>.partial` に書き、完成してから本来の名前に置き換える。途中で落ちても残るのは `.partial` だけで、次の実行はそれを無視して書き直す。
+
+削除するのは、`url.txt` があり、かつ `meta.json` がある会議ディレクトリだけ。`meta.json` のないディレクトリは、`process` が最初の工程に入る前に断る。
+
+#### 要約とアップロードのコマンド
+
+どちらも設定ファイルにシェルのコマンドラインとして書く。scribe は利用者のログインシェルを `-l -c` 付きで起動してこれを実行するので、`PATH` が最小限の環境から呼ばれても、シェルの設定で通したコマンドが見つかる。会議ディレクトリのパスは、シェル向けにクォートして最後の引数として付け足す。コマンドの標準エラー出力は、そのまま scribe の標準エラー出力に流れる。
+
+要約コマンドは、標準入力から次の Markdown を受け取り、要約を Markdown で標準出力に書く。
+
+````
+<prompt.md の内容>
+
+## meta.json
+
+```json
+<meta.json の内容>
+```
+
+## transcript
+
+<文字起こしの内容>
+````
+
+終了コードが 0 で、標準出力が空白だけでなければ成功とみなし、`summary.md` に保存する。それ以外は失敗として標準エラー出力にコマンドの名前を出し、`summarize` の次のコマンドで再試行する。すべて失敗したら、要約の工程が失敗する。
+
+プロンプトは `~/.scribe/prompt.md` の 1 ファイルだけで、テンプレートの仕組みはない。ファイルがなければ、`scribe process` が初回に既定の日本語のプロンプトを書き出すので、それを直接編集する。
+
+アップロードコマンドは標準入力を受け取らない。会議ディレクトリの中のファイルを好きな場所に保存し、保存先の URL を標準出力の最後の行に書く。終了コードが 0 で、空行を除いた最後の行がスキームを持つ絶対 URL であれば成功とみなし、`url.txt` に保存する。終了コードが 0 でも最後の行が URL でなければ失敗として扱い、会議ディレクトリは消さない。
+
 ### モデルを管理する
 
 ```bash
@@ -283,9 +402,26 @@ scribe の設定は階層的に解決される。優先度は高い順に次の�
   "vad": true,
   "chunkLength": 600,
   "noMic": false,
-  "noSystem": false
+  "noSystem": false,
+  "meetingsDir": "~/.scribe/meetings",
+  "summarize": [
+    { "name": "primary", "command": "my-summarizer --flag" },
+    { "name": "fallback", "command": "other-summarizer" }
+  ],
+  "upload": "my-uploader"
 }
 ```
+
+会議の後処理（[会議を要約して保存する](#会議を要約して保存する)を参照）には、次の項目を使う。
+
+| 項目 | 既定値 | 説明 |
+|---|---|---|
+| `meetingsDir` | `~/.scribe/meetings` | 会議ディレクトリを置く場所 |
+| `hook` | `scribe process` | 会議の録音を終えたあとに、会議ディレクトリのパスを付けて実行するコマンド。scribe の CLI 自身はこの項目を読まない |
+| `summarize` | なし | 要約コマンドの一覧。`name` と `command` を持つ要素を、試す順に並べる |
+| `upload` | なし | アップロードコマンド |
+
+`summarize` と `upload` に既定値はない。設定していなければ、その工程は設定の項目名を示して失敗し、会議ディレクトリは残る。
 
 すべての項目は任意。JSON Schema を [`schema/config.schema.json`](schema/config.schema.json) に用意してある。
 
@@ -300,6 +436,9 @@ scribe の設定は階層的に解決される。優先度は高い順に次の�
 ```
 ~/.scribe/
 ├── config.json        # 設定ファイル（任意）
+├── prompt.md          # 要約コマンドに渡すプロンプト（scribe process が初回に書き出す）
+├── meetings/          # 処理待ちの会議ディレクトリ
+│   └── 2025-01-15_14-30-00/
 ├── models/            # ダウンロードした whisper モデル
 │   ├── base.bin
 │   └── silero-v5.1.2.bin   # VAD モデル（初回利用時に取得）
@@ -459,7 +598,7 @@ scribe は次の技術で構成している。
 - **[Swift Argument Parser](https://github.com/apple/swift-argument-parser)** — 型安全な CLI 引数のパース
 - **[Accelerate (vDSP)](https://developer.apple.com/documentation/accelerate/vdsp)** — ハードウェアアクセラレーションによる音声信号処理
 
-録音（キャプチャ、ミックス、WAV の読み書き）は whisper に依存しない `ScribeKit` ライブラリ（`Sources/ScribeKit/`）にまとめてある。CLI（`Sources/scribe/`）はその上に文字起こしとサブコマンドを載せている。
+録音（キャプチャ、ミックス、WAV の読み書き）と、設定・会議ディレクトリ・外部コマンドの実行・通知は、whisper に依存しない `ScribeKit` ライブラリ（`Sources/ScribeKit/`）にまとめてある。CLI（`Sources/scribe/`）はその上に文字起こしとサブコマンドを載せている。
 
 ## ライセンス
 
