@@ -190,7 +190,18 @@ final class MeetingController {
     private func reportStartFailure(_ error: any Error) {
         Log.error("Recording could not start: \(error.localizedDescription)")
         execute(coordinator.recordingStartFailed(), now: Date())
-        notifier.show(title: "録音を開始できませんでした", body: error.localizedDescription)
+        notifier.show(title: "録音を開始できませんでした", body: Self.startFailureMessage(error))
+    }
+
+    /// ScribeKit's messages tell a terminal user what to do; the fix for the app is different.
+    private static func startFailureMessage(_ error: any Error) -> String {
+        switch error as? AudioCaptureError {
+        case .screenRecordingPermissionDenied, .noDisplayFound, .screenRecordingUnavailable:
+            // macOS applies a new screen recording grant only to a process started after it.
+            return "システム設定 > プライバシーとセキュリティ > 画面収録とシステムオーディオ録音 で Scribe をオンにしてから、Scribe を再起動してください。"
+        default:
+            return error.localizedDescription
+        }
     }
 
     private func stopRecording(_ reason: StopReason) {

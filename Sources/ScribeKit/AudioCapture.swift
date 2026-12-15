@@ -514,7 +514,7 @@ final class SourceRecorder: @unchecked Sendable {
 
 // MARK: - Errors
 
-enum AudioCaptureError: LocalizedError {
+package enum AudioCaptureError: LocalizedError {
     case noDisplayFound
     case invalidMicrophoneFormat
     case unsupportedSourceFormat(String)
@@ -528,7 +528,7 @@ enum AudioCaptureError: LocalizedError {
         To record without system audio, pass --no-system.
         """
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .noDisplayFound:
             return """
