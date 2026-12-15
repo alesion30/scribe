@@ -461,9 +461,7 @@ extension RecordingResult {
 
 /// Build the default WAV path, named for when the recording started.
 func defaultWavPath(startedAt: Date, in directory: String) -> String {
-    let formatter = DateFormatter()
-    formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-    return (directory as NSString).appendingPathComponent("\(formatter.string(from: startedAt)).wav")
+    (directory as NSString).appendingPathComponent("\(MeetingDirectory.id(startedAt: startedAt)).wav")
 }
 
 /// Render a duration as "2h 7m 48s", dropping units that would lead with zero.

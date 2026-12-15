@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import ScribeKit
 
 /// A single whisper segment with its position in the source audio.
 struct TranscriptSegment: Equatable {
@@ -15,15 +16,7 @@ struct TranscriptSegment: Equatable {
     }
 }
 
-/// Output format for a transcript.
-enum TranscriptFormat: String, CaseIterable, Codable, ExpressibleByArgument {
-    /// One line per segment, no timestamps.
-    case txt
-    /// SubRip subtitles: numbered cues with `HH:MM:SS,mmm` ranges.
-    case srt
-    /// WebVTT subtitles: a `WEBVTT` header followed by `HH:MM:SS.mmm` ranges.
-    case vtt
-}
+extension TranscriptFormat: ExpressibleByArgument {}
 
 extension TranscriptFormat {
     /// Render segments as text. Empty segments are dropped so a silent stretch doesn't emit a blank cue.

@@ -1,3 +1,4 @@
+import ScribeKit
 import Testing
 @testable import scribe
 
