@@ -143,6 +143,40 @@ struct MeetingPipelineTests {
         #expect(fixture.transcribeCalls == 0)
     }
 
+    @Test("summary.md がある会議では --summarizer を確かめずに無視し、アップロードまで進める")
+    func ignoresSummarizerOnceSummarized() async throws {
+        let fixture = try Fixture()
+        let meeting = try fixture.meeting(files: ["meta.json": Self.meta, "transcript.txt": "x", "summary.md": "# 要約"])
+        // Neither the name nor a summarize entry exists: checking either would fail the run.
+        let pipeline = fixture.pipeline(
+            summarize: nil,
+            upload: try fixture.script("upload", "echo '\(Self.uploaded)'"),
+            summarizer: "missing"
+        )
+
+        try await pipeline.process(meeting)
+
+        #expect(fixture.calls == ["upload"])
+        #expect(!FileManager.default.fileExists(atPath: meeting.url.path))
+    }
+
+    @Test("要約し直したら、前の url.txt が残っていてもアップロードし直す")
+    func reuploadsNewSummary() async throws {
+        let fixture = try Fixture()
+        let meeting = try fixture.meeting(files: [
+            "meta.json": Self.meta, "transcript.txt": "x", "url.txt": "https://example.com/minutes/old\n"
+        ])
+        let pipeline = fixture.pipeline(
+            summarize: [SummarizeCommand(name: "working", command: try fixture.script("working", "cat >/dev/null; echo '# 議事録'"))],
+            upload: try fixture.script("upload", "echo '\(Self.uploaded)'")
+        )
+
+        try await pipeline.process(meeting)
+
+        #expect(fixture.calls == ["working", "upload"])
+        #expect(fixture.notices.first?.url == Self.uploaded)
+    }
+
     @Test("要約コマンドは stdin でプロンプト・meta.json・文字起こしを受け取り、末尾の引数で会議ディレクトリを受け取る")
     func summarizerInput() async throws {
         let fixture = try Fixture()
@@ -228,6 +262,23 @@ struct MeetingPipelineTests {
         #expect(fixture.notices.map(\.kind) == [.failed])
         #expect(fixture.notices.first?.meetingId == meeting.id)
         #expect(fixture.notices.first?.body.contains("scribe retry \(meeting.id)") == true)
+    }
+
+    @Test("meetingsDir の外の会議が失敗したら、通知には scribe process <パス> を示す")
+    func failureOutsideMeetingsDirSuggestsProcess() async throws {
+        let fixture = try Fixture()
+        let url = fixture.root.appendingPathComponent("elsewhere/2026-12-15_10-00-00")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        for (name, contents) in ["meta.json": Self.meta, "transcript.txt": "x", "summary.md": "# 要約"] {
+            try contents.write(to: url.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        let pipeline = fixture.pipeline(summarize: nil, upload: try fixture.script("upload", "exit 2"))
+
+        await #expect(throws: PipelineError.self) { try await pipeline.process(MeetingDirectory(url: url)) }
+
+        let body = fixture.notices.first?.body ?? ""
+        #expect(body.contains("scribe process \(ShellCommand.shellQuoted(url.path))"))
+        #expect(!body.contains("scribe retry"))
     }
 
     @Test("summarize が未設定なら、設定キーの名前を挙げて失敗する")
