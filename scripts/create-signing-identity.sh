@@ -11,13 +11,38 @@ set -euo pipefail
 NAME="${SCRIBE_CODESIGN_IDENTITY:-Scribe Local Signing}"
 KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
 
-if security find-certificate -c "$NAME" "$KEYCHAIN" > /dev/null 2>&1; then
-    echo "A certificate named '$NAME' is already in the login keychain; nothing to do."
-    exit 0
-fi
-
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+
+# Signing a throwaway copy is the only check that covers the certificate, its key and the key's access.
+can_sign() {
+    cp /usr/bin/true "$WORK/probe"
+    codesign --force --sign "$NAME" "$WORK/probe" > /dev/null 2>&1
+}
+
+# An imported key is closed to Apple's tools until its partition list says otherwise, and codesign
+# then fails with errSecInternalComponent. Changing it asks for the login keychain password.
+allow_codesign() {
+    echo "Enter your login keychain password (your Mac login password) to let codesign use the key."
+    if ! security set-key-partition-list -S apple-tool:,apple: -s -l "$NAME" -t private "$KEYCHAIN" > /dev/null; then
+        echo "Could not open the key of '$NAME' to codesign." >&2
+        echo "Delete '$NAME' in Keychain Access (both the certificate and its private key), then run this script again." >&2
+        exit 1
+    fi
+}
+
+# A run that stopped after the import leaves a certificate codesign cannot use yet; finish that one
+# instead of reporting it as done.
+if security find-certificate -c "$NAME" "$KEYCHAIN" > /dev/null 2>&1; then
+    if can_sign; then
+        echo "'$NAME' is already in the login keychain and signs; nothing to do."
+        exit 0
+    fi
+    allow_codesign
+    can_sign || { echo "'$NAME' still cannot sign. Delete it in Keychain Access and run this script again." >&2; exit 1; }
+    echo "'$NAME' can sign now. Build the app with: mise run app"
+    exit 0
+fi
 
 # The system LibreSSL writes a PKCS#12 that security import reads; OpenSSL 3+ defaults to ciphers it rejects.
 OPENSSL=/usr/bin/openssl
@@ -37,9 +62,7 @@ PASSWORD="$(uuidgen)"
 # -T lets codesign use the key without asking for the keychain password on every build.
 security import "$WORK/identity.p12" -k "$KEYCHAIN" -P "$PASSWORD" -T /usr/bin/codesign > /dev/null
 
-# An imported key is closed to Apple's tools until its partition list says otherwise, and codesign
-# then fails with errSecInternalComponent. Changing it asks for the login keychain password.
-echo "Enter your login keychain password (your Mac login password) to let codesign use the new key."
-security set-key-partition-list -S apple-tool:,apple: -s -l "$NAME" -t private "$KEYCHAIN" > /dev/null
+allow_codesign
+can_sign || { echo "'$NAME' was created but cannot sign. Delete it in Keychain Access and run this script again." >&2; exit 1; }
 
 echo "Created '$NAME' in the login keychain. Build the app with: mise run app"
