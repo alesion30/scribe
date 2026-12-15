@@ -62,6 +62,30 @@ struct ShellCommandTests {
         }
     }
 
+    @Test("POSIX でないログインシェルにも、包まずにコマンドを渡して stdin と stdout をつなぐ")
+    func runsInNonPOSIXShell() throws {
+        // zsh under another name stands in for fish: the name alone decides how the command is passed.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("scribe-shell-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fish = dir.appendingPathComponent("fish")
+        try FileManager.default.createSymbolicLink(at: fish, withDestinationURL: URL(fileURLWithPath: "/bin/zsh"))
+
+        let result = try ShellCommand.run("cat; printf '%s' ", appending: "it's", stdin: Data("会議\n".utf8), shellPath: fish.path)
+
+        #expect(result.succeeded)
+        #expect(String(bytes: result.stdout, encoding: .utf8) == "会議\nit's")
+    }
+
+    @Test("人に見せる 1 語は、必要なときだけクォートする")
+    func quotesWordOnlyWhenNeeded() {
+        #expect(ShellCommand.shellWord("2026-12-15_10-00-00") == "2026-12-15_10-00-00")
+        #expect(ShellCommand.shellWord("/tmp/meetings/a.b") == "/tmp/meetings/a.b")
+        #expect(ShellCommand.shellWord("週次 定例") == "'週次 定例'")
+        #expect(ShellCommand.shellWord("it's") == "'it'\\''s'")
+        #expect(ShellCommand.shellWord("") == "''")
+    }
+
     // On a 3-core CI runner, three of these at once used to wait forever on stdin that was never written.
     @Test("同時に走るコマンドが並行実行用のスレッドを埋めても、stdin を受け取って終わる")
     func finishesWhileEveryThreadWaits() async throws {

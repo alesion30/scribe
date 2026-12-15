@@ -267,7 +267,7 @@ struct MeetingPipelineTests {
     @Test("meetingsDir の外の会議が失敗したら、通知には scribe process <パス> を示す")
     func failureOutsideMeetingsDirSuggestsProcess() async throws {
         let fixture = try Fixture()
-        let url = fixture.root.appendingPathComponent("elsewhere/2026-12-15_10-00-00")
+        let url = fixture.root.appendingPathComponent("else where/2026-12-15_10-00-00")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         for (name, contents) in ["meta.json": Self.meta, "transcript.txt": "x", "summary.md": "# 要約"] {
             try contents.write(to: url.appendingPathComponent(name), atomically: true, encoding: .utf8)
@@ -277,8 +277,19 @@ struct MeetingPipelineTests {
         await #expect(throws: PipelineError.self) { try await pipeline.process(MeetingDirectory(url: url)) }
 
         let body = fixture.notices.first?.body ?? ""
-        #expect(body.contains("scribe process \(ShellCommand.shellQuoted(url.path))"))
+        #expect(body.contains("scribe process '\(url.path)'"))
         #expect(!body.contains("scribe retry"))
+    }
+
+    @Test("空白を含む id の会議が失敗したら、通知の scribe retry は id をクォートする")
+    func failureQuotesMeetingID() async throws {
+        let fixture = try Fixture()
+        let meeting = try fixture.meeting(id: "週次 定例", files: ["meta.json": Self.meta, "transcript.txt": "x", "summary.md": "# 要約"])
+        let pipeline = fixture.pipeline(summarize: nil, upload: try fixture.script("upload", "exit 2"))
+
+        await #expect(throws: PipelineError.self) { try await pipeline.process(meeting) }
+
+        #expect(fixture.notices.first?.body.contains("scribe retry '週次 定例'") == true)
     }
 
     @Test("summarize が未設定なら、設定キーの名前を挙げて失敗する")
