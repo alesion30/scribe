@@ -13,7 +13,13 @@ package enum ShellCommand {
     /// Run `command` with `argument` appended as its last word, feeding `stdin` and collecting stdout.
     ///
     /// stderr goes straight to ours, so whatever the command reports reaches the user unchanged.
-    package static func run(_ command: String, appending argument: String, stdin input: Data?) throws -> CommandResult {
+    /// `shellPath` is the shell to run it in, the user's login shell unless a test picks another.
+    package static func run(
+        _ command: String,
+        appending argument: String,
+        stdin input: Data?,
+        shellPath: String = loginShell
+    ) throws -> CommandResult {
         // Files, not pipes: a pipe needs another thread to feed it while this one waits, and when every
         // thread is waiting in here, as with several commands on a small machine, none is left to do it.
         let files = FileManager.default.temporaryDirectory.appendingPathComponent("scribe-\(UUID().uuidString)")
@@ -30,14 +36,23 @@ package enum ShellCommand {
             stdinPath = stdinFile.path
         }
 
-        // The files are wired to the command alone, so what the shell's login and logout files print
-        // goes to stderr instead of into a summary or after an upload's URL. The newline before the
-        // brace keeps a trailing comment in the command from swallowing it.
-        let process = shell(
-            "{ \(command) \(shellQuoted(argument))\n} <\(shellQuoted(stdinPath)) >\(shellQuoted(stdoutFile.path))"
-        )
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.standardError
+        let commandLine = "\(command) \(shellQuoted(argument))"
+        let process: Process
+        if posixShells.contains(URL(fileURLWithPath: shellPath).lastPathComponent) {
+            // The files are wired to the command alone, so what the shell's login and logout files print
+            // goes to stderr instead of into a summary or after an upload's URL. The newline before the
+            // brace keeps a trailing comment in the command from swallowing it.
+            process = shell("{ \(commandLine)\n} <\(shellQuoted(stdinPath)) >\(shellQuoted(stdoutFile.path))", path: shellPath)
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = FileHandle.standardError
+        } else {
+            // fish before 4.1 has no { } group to wrap the command in, so the files go to the shell
+            // itself, and anything its login files print lands in the result as well.
+            process = shell(commandLine, path: shellPath)
+            process.standardInput = try FileHandle(forReadingFrom: URL(fileURLWithPath: stdinPath))
+            process.standardOutput = try FileHandle(forWritingTo: stdoutFile)
+        }
+
         process.standardError = FileHandle.standardError
 
         try process.run()
@@ -45,6 +60,9 @@ package enum ShellCommand {
 
         return CommandResult(status: process.terminationStatus, stdout: try Data(contentsOf: stdoutFile))
     }
+
+    /// Login shells that parse the POSIX `{ }` group and redirections `run` wraps a command in.
+    private static let posixShells: Set<String> = ["sh", "bash", "zsh", "dash", "ksh"]
 
     /// Start `command` with `argument` appended and return without waiting for it to exit.
     ///
@@ -66,9 +84,9 @@ package enum ShellCommand {
         return process
     }
 
-    private static func shell(_ script: String) -> Process {
+    private static func shell(_ script: String, path: String = loginShell) -> Process {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: loginShell)
+        process.executableURL = URL(fileURLWithPath: path)
         // A login shell, because a launchd-started hook gets a PATH that cannot find user-installed tools.
         process.arguments = ["-l", "-c", script]
         return process
@@ -77,6 +95,13 @@ package enum ShellCommand {
     /// Quote `value` as one word for a POSIX shell.
     package static func shellQuoted(_ value: String) -> String {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// `value` as one word for a POSIX shell, quoted only when it has to be, so a command shown to the
+    /// user stays readable.
+    package static func shellWord(_ value: String) -> String {
+        let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_@%+=:,./-")
+        return !value.isEmpty && value.unicodeScalars.allSatisfy(plain.contains) ? value : shellQuoted(value)
     }
 
     /// The user's shell from the password database, which holds even when SHELL is unset.
