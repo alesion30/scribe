@@ -21,6 +21,7 @@ final class AudioCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     static let shareableContentTimeout: Duration = .seconds(10)
 
     private let paths: RecordingPaths
+    private let onActivity: @Sendable (AudioActivity) -> Void
 
     /// Guards everything below, and decides which of start and stop got there first.
     private let lifecycle = CaptureLifecycle()
@@ -35,10 +36,16 @@ final class AudioCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     private var audioEngine: AVAudioEngine?
     private var micRecorder: SourceRecorder?
 
-    init(captureMic: Bool = true, captureSystem: Bool = true, paths: RecordingPaths) {
+    init(
+        captureMic: Bool = true,
+        captureSystem: Bool = true,
+        paths: RecordingPaths,
+        onActivity: @escaping @Sendable (AudioActivity) -> Void = { _ in }
+    ) {
         self.captureMic = captureMic
         self.captureSystem = captureSystem
         self.paths = paths
+        self.onActivity = onActivity
         super.init()
     }
 
@@ -147,7 +154,8 @@ final class AudioCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
             label: "Mic",
             path: paths.mic,
             sampleRate: format.sampleRate,
-            channels: channelCount
+            channels: channelCount,
+            onSound: { [onActivity] in onActivity(AudioActivity(source: .mic, isSound: $0)) }
         )
 
         inputNode.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, time in
@@ -251,7 +259,8 @@ final class AudioCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
             label: "System",
             path: paths.system,
             sampleRate: sourceSampleRate,
-            channels: Int(config.channelCount)
+            channels: Int(config.channelCount),
+            onSound: { [onActivity] in onActivity(AudioActivity(source: .system, isSound: $0)) }
         )
 
         let captureStream = SCStream(filter: filter, configuration: config, delegate: self)
@@ -382,6 +391,7 @@ final class SourceRecorder: @unchecked Sendable {
     private let queue: DispatchQueue
     private let resampler: StreamingResampler
     private let writer: StreamingWAVWriter
+    private let onSound: @Sendable (Bool) -> Void
 
     // Running levels, so the mix gains can be chosen without re-reading the file.
     private var peak: Float = 0
@@ -394,7 +404,8 @@ final class SourceRecorder: @unchecked Sendable {
     private var writeFailure: (any Error)?
     private var lastLoggedSampleCount = 0
 
-    init(label: String, path: String, sampleRate: Double, channels: Int) throws {
+    /// - Parameter onSound: called on the recorder's queue for every converted chunk, so keep it cheap.
+    init(label: String, path: String, sampleRate: Double, channels: Int, onSound: @escaping @Sendable (Bool) -> Void = { _ in }) throws {
         guard let resampler = StreamingResampler(sampleRate: sampleRate, channels: channels) else {
             throw AudioCaptureError.unsupportedSourceFormat(label)
         }
@@ -403,6 +414,7 @@ final class SourceRecorder: @unchecked Sendable {
         self.path = path
         self.resampler = resampler
         self.writer = try StreamingWAVWriter(path: path)
+        self.onSound = onSound
         self.queue = DispatchQueue(label: "com.scribe.recorder.\(label.lowercased())", qos: .userInitiated)
 
         Log.debug("\(label) recording to \(path) (\(sampleRate) Hz, \(channels)ch -> 16 kHz mono)")
@@ -474,6 +486,7 @@ final class SourceRecorder: @unchecked Sendable {
         var sumSq: Float = 0
         vDSP_svesq(resampled, 1, &sumSq, vDSP_Length(resampled.count))
         sumSquares += Double(sumSq)
+        onSound((sumSq / Float(resampled.count)).squareRoot() >= RecordingFinalizer.silenceLevelThreshold)
 
         // Only real samples are metered: the silence filled below stands for audio that never arrived.
         levels.add(resampled)

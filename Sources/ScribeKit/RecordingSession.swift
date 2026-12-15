@@ -20,13 +20,21 @@ package final class RecordingSession {
     private var captureTask: Task<Void, Never>?
 
     /// `startedAt` comes from the caller because the default output name is derived from it.
-    package init(output: String, startedAt: Date, captureMic: Bool, captureSystem: Bool) throws {
+    ///
+    /// - Parameter onActivity: called from the capture queues, one call per source chunk, so keep it cheap.
+    package init(
+        output: String,
+        startedAt: Date,
+        captureMic: Bool,
+        captureSystem: Bool,
+        onActivity: @escaping @Sendable (AudioActivity) -> Void = { _ in }
+    ) throws {
         let paths = RecordingPaths(output: output)
         try paths.prepareDirectory()
 
         self.output = output
         self.startedAt = startedAt
-        capture = AudioCapture(captureMic: captureMic, captureSystem: captureSystem, paths: paths)
+        capture = AudioCapture(captureMic: captureMic, captureSystem: captureSystem, paths: paths, onActivity: onActivity)
     }
 
     /// Start capturing in the background.
