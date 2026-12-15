@@ -60,39 +60,7 @@ jobs:
         run: mise exec -- swift build -c debug
 
       - name: Test
-        # TEMPORARY: capture the state of a hung test run, then fail. Remove once the hang is understood.
-        run: |
-          mise run test &
-          runner=$!
-          for _ in $(seq 240); do
-            if ! kill -0 "$runner" 2>/dev/null; then wait "$runner"; exit $?; fi
-            sleep 1
-          done
-          echo "::group::environment"
-          sysctl -n hw.ncpu hw.activecpu
-          dscl . -read "/Users/$USER" UserShell
-          sw_vers
-          echo "::endgroup::"
-          echo "::group::processes"
-          ps -axo pid,ppid,pgid,stat,etime,command
-          echo "::endgroup::"
-          helpers=$(pgrep -f swiftpm-testing-helper || true)
-          for pid in $helpers $(for h in $helpers; do pgrep -P "$h"; done) $(pgrep -x cat || true); do
-            echo "::group::lsof $pid"
-            lsof -n -p "$pid" || true
-            echo "::endgroup::"
-          done
-          echo "::group::all pipes"
-          sudo lsof -n 2>/dev/null | awk '$5 == "PIPE" || $5 == "FIFO"' | grep -v -E '^(launchd|Runner|mds|logd)' || true
-          echo "::endgroup::"
-          for pid in $helpers; do
-            echo "::group::sample $pid"
-            sudo sample "$pid" 3 -mayDie 2>&1 || true
-            echo "::endgroup::"
-          done
-          pkill -P "$runner" || true
-          kill "$runner" || true
-          exit 1
+        run: mise run test
 
   lint:
     name: SwiftLint
