@@ -1,5 +1,6 @@
 import AppKit
 import ScribeKit
+import ServiceManagement
 
 /// The menu bar item: shows whether a recording is running and offers starting, stopping and quitting.
 @MainActor
@@ -66,6 +67,9 @@ final class StatusItem: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
+        let login = menuItem("ログイン時に起動", #selector(toggleLaunchAtLogin))
+        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        menu.addItem(login)
         menu.addItem(menuItem("Scribe を終了", #selector(quit)))
     }
 
@@ -82,6 +86,24 @@ final class StatusItem: NSObject, NSMenuDelegate {
 
     @objc private func stopAndSave() {
         controller.stopAndSave()
+    }
+
+    /// Registers the bundle where it is now, so it belongs in ~/Applications before this is turned on.
+    @objc private func toggleLaunchAtLogin() {
+        let service = SMAppService.mainApp
+        do {
+            if service.status == .enabled {
+                try service.unregister()
+            } else {
+                try service.register()
+            }
+        } catch {
+            Log.error("Could not change the login item: \(error.localizedDescription)")
+        }
+        // A login item the user switched off in System Settings needs their approval there to come back.
+        if service.status == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+        }
     }
 
     @objc private func quit() {
