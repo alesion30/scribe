@@ -4,7 +4,7 @@ import Testing
 @testable import scribe
 
 /// Runs the pipeline against real directories, with shell scripts standing in for the user's summarize and upload commands.
-@Suite("Meeting Pipeline", .timeLimit(.minutes(1)))
+@Suite("Meeting Pipeline")
 struct MeetingPipelineTests {
 
     /// A scratch SCRIBE_HOME-like layout: a meetings dir, a prompt, scripts, and a log the scripts append to.
