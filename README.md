@@ -442,7 +442,7 @@ mise run smoke                                        # 既定: 天気サンプ�
 
 ### フィクスチャの再生成
 
-フィクスチャは `Tests/scribeTests/Fixtures/` にコミットしてある。`Tests/ScribeKitTests/Fixtures` はそこへのシンボリックリンクで、両方のテストが同じファイルを読む。macOS の `say`（Kyoko の音声）で再生成するには次を実行する。
+フィクスチャは `Tests/scribeTests/Fixtures/` にコミットしてある。`ScribeKitTests` も同じファイルをこの場所から直接読む。macOS の `say`（Kyoko の音声）で再生成するには次を実行する。
 
 ```bash
 ./scripts/generate-fixtures.sh

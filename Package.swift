@@ -38,9 +38,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ScribeKitTests",
-            dependencies: ["ScribeKit"],
-            // A symlink to scribeTests/Fixtures, so both targets read the one committed copy.
-            resources: [.copy("Fixtures")]
+            dependencies: ["ScribeKit"]
         ),
     ]
 )
