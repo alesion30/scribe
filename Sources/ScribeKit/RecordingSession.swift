@@ -42,17 +42,23 @@ package final class RecordingSession {
     /// - Parameters:
     ///   - onStarted: called once every requested source is live.
     ///   - onFailure: called when capture could not be set up. Follow it with `abandon()`, not `finish()`.
+    ///   - onInterrupted: called when capture ends on its own after `onStarted`, as when the system
+    ///     audio stream stops with an error. What was recorded until then is still there for `finish()`.
     package func start(
         onStarted: @escaping @Sendable () -> Void,
-        onFailure: @escaping @Sendable (any Error) -> Void
+        onFailure: @escaping @Sendable (any Error) -> Void,
+        onInterrupted: @escaping @Sendable (any Error) -> Void
     ) {
         let capture = capture
         captureTask = Task {
+            var isLive = false
             do {
-                try await capture.startCapture(onStarted: onStarted)
+                try await capture.startCapture(onStarted: {
+                    isLive = true
+                    onStarted()
+                })
             } catch {
-                // startCapture only throws while setting up, so this never races a real recording.
-                onFailure(error)
+                if isLive { onInterrupted(error) } else { onFailure(error) }
             }
         }
     }

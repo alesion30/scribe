@@ -168,6 +168,9 @@ final class MeetingController {
             onStarted: {},
             onFailure: { [weak self] error in
                 Task { @MainActor in self?.captureFailed(error, in: directory) }
+            },
+            onInterrupted: { [weak self] error in
+                Task { @MainActor in self?.captureInterrupted(error, in: directory) }
             }
         )
     }
@@ -185,6 +188,14 @@ final class MeetingController {
         // Capture never went live, so what is left is no meeting; kept, it would be reported as one left behind.
         try? FileManager.default.removeItem(at: directory.url)
         reportStartFailure(error)
+    }
+
+    /// Capture was live, so the audio up to here is a meeting worth saving, not a failed start to throw away.
+    private func captureInterrupted(_ error: any Error, in directory: MeetingDirectory) {
+        guard active?.directory == directory else { return }
+        Log.error("Recording stopped partway: \(error.localizedDescription)")
+        notifier.show(title: "録音が途中で止まりました", body: "\(error.localizedDescription)\nここまでの録音を保存します。")
+        execute(coordinator.captureStopped(), now: Date())
     }
 
     private func reportStartFailure(_ error: any Error) {

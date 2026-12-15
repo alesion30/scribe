@@ -248,6 +248,15 @@ struct MeetingCoordinatorTests {
         #expect(Self.isIdle(coordinator))
     }
 
+    @Test("録音中に取り込みが止まったら、確認を取り下げて録音を止め、保存に回す")
+    func captureStoppedStopsRecording() {
+        var coordinator = Self.recordingStandup()
+        _ = coordinator.tick(now: Self.at(minutes: 30), events: [Self.standup], silence: 0)
+
+        #expect(coordinator.captureStopped() == [.withdrawEndPrompt, .stopRecording(.captureStopped)])
+        #expect(Self.isIdle(coordinator))
+    }
+
     @Test("録音していないときの停止と続けるは何もしない")
     func answersWhileIdleIgnored() {
         var coordinator = MeetingCoordinator()
@@ -255,6 +264,7 @@ struct MeetingCoordinatorTests {
         #expect(coordinator.stopAndSave() == [])
         #expect(coordinator.continueRecording(now: Self.at(minutes: 0)) == [])
         #expect(coordinator.recordingStartFailed() == [])
+        #expect(coordinator.captureStopped() == [])
     }
 
     // MARK: - Duration cap
