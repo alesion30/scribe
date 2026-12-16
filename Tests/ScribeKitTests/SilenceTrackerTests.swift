@@ -63,7 +63,7 @@ struct SilenceTrackerTests {
 
     // MARK: - Source recorder
 
-    @Test("録音中のチャンクごとに音の有無を通知する")
+    @Test("録音中は半秒ごとに音の有無を通知する")
     func recorderReportsSoundAndQuiet() throws {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent("scribe-tests-\(UUID().uuidString).mic.wav").path
@@ -74,18 +74,16 @@ struct SilenceTrackerTests {
             reports.withLock { $0.append(isSound) }
         }
 
-        // Speech-level audio, then room tone at about -57 dBFS, which must count as quiet.
+        // A second of room tone at about -57 dBFS, then half a second of speech-level audio.
+        for _ in 0..<10 {
+            recorder.append(Self.tone(amplitude: 0.002, count: 1600))
+        }
         for _ in 0..<5 {
             recorder.append(Self.tone(amplitude: 0.1, count: 1600))
         }
-        for _ in 0..<5 {
-            recorder.append(Self.tone(amplitude: 0.002, count: 1600))
-        }
         _ = recorder.finish()
 
-        let reported = reports.withLock { $0 }
-        #expect(reported.first == true)
-        #expect(reported.last == false)
+        #expect(reports.withLock { $0 } == [false, false, true])
     }
 
     static func tone(amplitude: Float, count: Int) -> [Float] {
