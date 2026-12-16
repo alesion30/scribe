@@ -155,6 +155,7 @@ final class AudioCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
             path: paths.mic,
             sampleRate: format.sampleRate,
             channels: channelCount,
+            sound: SoundDetector(tracksNoiseFloor: true),
             onSound: { [onActivity] in onActivity(AudioActivity(source: .mic, isSound: $0)) }
         )
 
@@ -397,6 +398,7 @@ final class SourceRecorder: @unchecked Sendable {
     private var peak: Float = 0
     private var sumSquares: Double = 0
     private var levels = LevelMeter()
+    private var sound: SoundDetector
 
     private var timeline = CaptureTimeline()
     private var silenceFilled = 0
@@ -404,8 +406,15 @@ final class SourceRecorder: @unchecked Sendable {
     private var writeFailure: (any Error)?
     private var lastLoggedSampleCount = 0
 
-    /// - Parameter onSound: called on the recorder's queue for every converted chunk, so keep it cheap.
-    init(label: String, path: String, sampleRate: Double, channels: Int, onSound: @escaping @Sendable (Bool) -> Void = { _ in }) throws {
+    /// - Parameter onSound: called on the recorder's queue for each half second of audio, so keep it cheap.
+    init(
+        label: String,
+        path: String,
+        sampleRate: Double,
+        channels: Int,
+        sound: SoundDetector = SoundDetector(tracksNoiseFloor: false),
+        onSound: @escaping @Sendable (Bool) -> Void = { _ in }
+    ) throws {
         guard let resampler = StreamingResampler(sampleRate: sampleRate, channels: channels) else {
             throw AudioCaptureError.unsupportedSourceFormat(label)
         }
@@ -414,6 +423,7 @@ final class SourceRecorder: @unchecked Sendable {
         self.path = path
         self.resampler = resampler
         self.writer = try StreamingWAVWriter(path: path)
+        self.sound = sound
         self.onSound = onSound
         self.queue = DispatchQueue(label: "com.scribe.recorder.\(label.lowercased())", qos: .userInitiated)
 
@@ -486,7 +496,9 @@ final class SourceRecorder: @unchecked Sendable {
         var sumSq: Float = 0
         vDSP_svesq(resampled, 1, &sumSq, vDSP_Length(resampled.count))
         sumSquares += Double(sumSq)
-        onSound((sumSq / Float(resampled.count)).squareRoot() >= RecordingFinalizer.silenceLevelThreshold)
+        if let isSound = sound.add(resampled) {
+            onSound(isSound)
+        }
 
         // Only real samples are metered: the silence filled below stands for audio that never arrived.
         levels.add(resampled)

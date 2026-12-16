@@ -21,7 +21,7 @@ package final class RecordingSession {
 
     /// `startedAt` comes from the caller because the default output name is derived from it.
     ///
-    /// - Parameter onActivity: called from the capture queues, one call per source chunk, so keep it cheap.
+    /// - Parameter onActivity: called from the capture queues, about twice a second per source, so keep it cheap.
     package init(
         output: String,
         startedAt: Date,

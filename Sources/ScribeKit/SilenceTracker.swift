@@ -6,7 +6,7 @@ package enum CaptureSource: Sendable, Equatable {
     case system
 }
 
-/// Whether one converted chunk of a source carried sound, judged on the same threshold the mix uses.
+/// Whether half a second of one source carried sound, as judged by its SoundDetector.
 package struct AudioActivity: Sendable, Equatable {
     package let source: CaptureSource
     package let isSound: Bool
