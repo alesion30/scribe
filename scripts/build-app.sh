@@ -34,6 +34,17 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN_DIR/$PRODUCT" "$APP/Contents/MacOS/$PRODUCT"
 
+# Each size is rendered from the SVG, not scaled down from one bitmap, so the small ones stay sharp.
+ICONSET=".build/AppIcon.iconset"
+rm -rf "$ICONSET"
+mkdir -p "$ICONSET" "$APP/Contents/Resources"
+for size in 16 32 128 256 512; do
+    sips -s format png -z "$size" "$size" assets/AppIcon.svg --out "$ICONSET/icon_${size}x${size}.png" > /dev/null
+    sips -s format png -z $((size * 2)) $((size * 2)) assets/AppIcon.svg --out "$ICONSET/icon_${size}x${size}@2x.png" > /dev/null
+done
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+rm -rf "$ICONSET"
+
 # CFBundleIdentifier must stay the id the CLI looks for before it hands its notices to the app.
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -44,6 +55,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
     <string>com.scribe.app</string>
     <key>CFBundleName</key>
     <string>Scribe</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleExecutable</key>
     <string>$PRODUCT</string>
     <key>CFBundlePackageType</key>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The source of the app icon: scripts/build-app.sh renders it into AppIcon.icns. -->
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+  </defs>
+  <!-- Seen only where macOS shows the .icns as drawn; newer releases replace the plate with their own. -->
+  <rect x="100" y="110" width="824" height="824" rx="185" fill="#000" opacity="0.4" filter="url(#shadow)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#fff"/>
+  <!-- Without this edge, macOS shades the artwork when it redraws the plate. -->
+  <rect x="101.5" y="101.5" width="821" height="821" rx="183.5" fill="none" stroke="#000" stroke-opacity="0.06" stroke-width="3"/>
+  <!-- Sized to leave the margin that other macOS icons keep around their artwork. -->
+  <g transform="translate(116 -167) scale(1.2)">
+    <path d="M230 560 Q230 700 330 700 Q430 700 430 560 M330 700 L330 790 M270 790 L390 790" fill="none" stroke="#4D0F22" stroke-width="22" stroke-linecap="round"/>
+    <rect x="262" y="340" width="136" height="300" rx="68" fill="#FF6B85" stroke="#4D0F22" stroke-width="16"/>
+    <path d="M300 430 L360 430 M300 490 L360 490 M300 550 L360 550" stroke="#4D0F22" stroke-width="16" stroke-linecap="round"/>
+  </g>
+</svg>
