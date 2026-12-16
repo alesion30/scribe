@@ -13,6 +13,9 @@ package struct SoundDetector: Sendable {
     /// About +9.5 dB: room tone strays up to +7 dB over its quietest window, quiet speech reaches +10 dB.
     static let marginOverFloor: Float = 3
 
+    /// About -34 dBFS, well above room tone, so audio that stays loud for minutes is never taken for silence.
+    static let alwaysSoundLevel: Float = 0.02
+
     private var sumSquares: Float = 0
     private var filled = 0
     private var recentLevels: [Float] = []
@@ -54,6 +57,7 @@ package struct SoundDetector: Sendable {
         }
         // Includes this window, so a window quieter than every recent one never counts as sound.
         let floor = recentLevels.min() ?? level
-        return level >= max(RecordingFinalizer.silenceLevelThreshold, floor * Self.marginOverFloor)
+        let overFloor = max(RecordingFinalizer.silenceLevelThreshold, floor * Self.marginOverFloor)
+        return level >= min(Self.alwaysSoundLevel, overFloor)
     }
 }

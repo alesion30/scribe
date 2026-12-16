@@ -32,6 +32,14 @@ struct SoundDetectorTests {
         #expect(detector.add(Self.window(rms: 0.01)) == true)
     }
 
+    @Test("大きな音が何分も続けば、ずっと音とみなす")
+    func steadyLoudAudioStaysSound() {
+        var detector = SoundDetector()
+        let loud = (0..<480).map { $0.isMultiple(of: 2) ? Float(0.03) : Float(0.05) }
+
+        #expect(Self.verdicts(loud, into: &detector).dropFirst().allSatisfy { $0 == true })
+    }
+
     @Test("何も鳴っていないシステム音声に音が流れれば音とみなす")
     func playbackAfterDigitalSilenceIsSound() {
         var detector = SoundDetector()
