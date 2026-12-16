@@ -76,7 +76,9 @@ jobs:
 
       - name: Prepare artifact
         run: |
-          BINARY=".build/${{ matrix.arch }}-apple-macosx/release/scribe"
+          # Swift Build puts every arch in one directory, so ask SwiftPM for it and check the slice built is the one wanted.
+          BINARY="$(mise exec -- swift build -c release --arch ${{ matrix.arch }} --show-bin-path)/scribe"
+          lipo "$BINARY" -verify_arch ${{ matrix.arch }}
           FRAMEWORK=$(find .build/artifacts -type d -path '*whisper.xcframework/macos-*/whisper.framework')
           test -d "$FRAMEWORK"
           ARTIFACT="scribe-macos-${{ matrix.arch }}"
