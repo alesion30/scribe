@@ -29,7 +29,9 @@
 - Xcode 16 以降（ScreenCaptureKit などの SDK に必要）
 - Swift 6.0 以降（`Package.swift` の `swift-tools-version: 6.0` が要求する下限）
 
-このリポジトリでは、再現性のために `mise.toml` でビルド用の Swift ツールチェーンを 6.3 に固定している（`mise install` で導入される）。ビルド自体は Swift 6.0 以降であれば通るので、この固定は下限の引き上げではなく、開発環境をそろえるためのもの。
+このリポジトリでは、再現性のために `mise.toml` でビルド用の Swift ツールチェーンを 6.4.3 に固定している（`mise install` で導入される）。ビルド自体は Swift 6.0 以降であれば通るので、この固定は下限の引き上げではなく、開発環境をそろえるためのもの。
+
+mise の Swift は、Xcode の SDK を使ってビルドする。SDK に入っている Swift のモジュール定義は、Xcode に同梱の Swift が書き出したものなので、それより古い Swift では読めずにビルドが失敗する（たとえば Xcode 27.3 の SDK は Swift 6.4.4 で書き出されていて、Swift 6.3 は `unknown argument: '-target-arch-variant'` で止まる）。Xcode を更新してこのエラーが出たら、`mise.toml` の Swift を Xcode の Swift（`xcrun swift --version`）に近い版へ上げ、`mise lock` でロックファイルを作り直す。
 
 ## インストール
 
@@ -585,7 +587,7 @@ mise exec -- swiftlint --fix   # 自動修正できるルールを適用する
 | ジョブ | 実行内容 |
 |---|---|
 | Conventional PR title | PR タイトルが Conventional Commits に沿っているかを検証する |
-| Swift build and test | `swift build -c debug` のあと `mise run test`（どちらも mise の Swift 6.3） |
+| Swift build and test | `swift build -c debug` のあと `mise run test`（どちらも mise の Swift 6.4.3） |
 | SwiftLint | `mise run lint` |
 
 squash merge のコミット subject は PR タイトルから作られ、それがリリースの採番に使われる。そのためタイトルを編集したときも検証し直す。逆にタイトルや本文だけの編集では Swift のジョブは走らせない。

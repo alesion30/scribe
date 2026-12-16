@@ -1,5 +1,6 @@
 [tools]
-swift = "6.3"
+# Xcode の SDK は作ったコンパイラより古い Swift では読めないので、手元の Xcode の Swift に合わせて上げる
+swift = "6.4.3"
 swiftlint = "0.65.1"
 
 [tasks.build]
