@@ -2,13 +2,13 @@ import Accelerate
 
 /// Decides, half a second at a time, whether one capture source carries sound.
 ///
-/// Judged against the source's own noise floor: a built-in mic set low meters room tone near -51 dBFS and quiet speech only near -42 dBFS.
+/// A microphone is judged against its own noise floor: a built-in one set low meters room tone near -51 dBFS and quiet speech only near -42 dBFS.
 package struct SoundDetector: Sendable {
     /// Short enough to catch a few words, long enough to average out clicks in room tone.
     static let windowSamples = Int(AudioWriter.sampleRate / 2)
 
-    /// One minute, so even a busy meeting leaves a pause in it to measure the floor from.
-    static let floorWindows = 120
+    /// Two minutes, so a busy meeting leaves a pause in it to measure the floor from.
+    static let floorWindows = 240
 
     /// About +9.5 dB: room tone strays up to +7 dB over its quietest window, quiet speech reaches +10 dB.
     static let marginOverFloor: Float = 3
@@ -16,11 +16,15 @@ package struct SoundDetector: Sendable {
     /// About -34 dBFS, well above room tone, so audio that stays loud for minutes is never taken for silence.
     static let alwaysSoundLevel: Float = 0.02
 
+    private let tracksNoiseFloor: Bool
     private var sumSquares: Float = 0
     private var filled = 0
     private var recentLevels: [Float] = []
 
-    package init() {}
+    /// System audio rests at digital silence, so only a microphone needs its room tone told apart from sound.
+    package init(tracksNoiseFloor: Bool) {
+        self.tracksNoiseFloor = tracksNoiseFloor
+    }
 
     /// Feed converted 16 kHz samples.
     ///
@@ -50,6 +54,9 @@ package struct SoundDetector: Sendable {
         let level = (sumSquares / Float(filled)).squareRoot()
         sumSquares = 0
         filled = 0
+        guard tracksNoiseFloor else {
+            return level >= RecordingFinalizer.silenceLevelThreshold
+        }
 
         recentLevels.append(level)
         if recentLevels.count > Self.floorWindows {

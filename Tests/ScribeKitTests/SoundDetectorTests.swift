@@ -15,67 +15,73 @@ struct SoundDetectorTests {
         levels.map { detector.add(window(rms: $0)) }
     }
 
+    // MARK: - Microphone
+
     @Test("閾値を超える部屋の雑音が続いても音とみなさない")
     func steadyRoomToneIsNotSound() {
-        var detector = SoundDetector()
+        var mic = SoundDetector(tracksNoiseFloor: true)
         // About -51 dBFS with +6 dB swings: each window clears the mix's 0.003 threshold half the time.
         let room = (0..<600).map { $0.isMultiple(of: 2) ? Float(0.0025) : Float(0.005) }
 
-        #expect(!Self.verdicts(room, into: &detector).contains(true))
+        #expect(!Self.verdicts(room, into: &mic).contains(true))
     }
 
-    @Test("部屋の雑音より十分に大きい小声の話し声は音とみなす")
+    @Test("部屋の雑音より 10 dB 大きい小声の話し声は音とみなす")
     func quietSpeechOverRoomToneIsSound() {
-        var detector = SoundDetector()
-        _ = Self.verdicts([Float](repeating: 0.0025, count: 20), into: &detector)
+        var mic = SoundDetector(tracksNoiseFloor: true)
+        _ = Self.verdicts([Float](repeating: 0.0025, count: 20), into: &mic)
 
-        #expect(detector.add(Self.window(rms: 0.01)) == true)
+        #expect(mic.add(Self.window(rms: 0.008)) == true)
     }
 
     @Test("大きな音が何分も続けば、ずっと音とみなす")
     func steadyLoudAudioStaysSound() {
-        var detector = SoundDetector()
-        let loud = (0..<480).map { $0.isMultiple(of: 2) ? Float(0.03) : Float(0.05) }
+        var mic = SoundDetector(tracksNoiseFloor: true)
+        let loud = (0..<600).map { $0.isMultiple(of: 2) ? Float(0.03) : Float(0.05) }
 
-        #expect(Self.verdicts(loud, into: &detector).dropFirst().allSatisfy { $0 == true })
+        #expect(Self.verdicts(loud, into: &mic).allSatisfy { $0 == true })
     }
 
-    @Test("何も鳴っていないシステム音声に音が流れれば音とみなす")
-    func playbackAfterDigitalSilenceIsSound() {
-        var detector = SoundDetector()
-        _ = Self.verdicts([0, 0, 0], into: &detector)
-
-        #expect(detector.add(Self.window(rms: 0.01)) == true)
-    }
-
-    @Test("基準の雑音が 0 でも閾値に届かない音は音とみなさない")
-    func faintSoundBelowThresholdIsNotSound() {
-        var detector = SoundDetector()
-        _ = Self.verdicts([0, 0, 0], into: &detector)
-
-        #expect(detector.add(Self.window(rms: 0.002)) == false)
-    }
-
-    @Test("半秒に満たないあいだは判定せず、複数の窓をまたぐ入力はまとめて判定する")
-    func verdictsFollowWindowBoundaries() {
-        var detector = SoundDetector()
-        let half = SoundDetector.windowSamples / 2
-
-        #expect(detector.add([Float](repeating: 0, count: half)) == nil)
-        #expect(detector.add([Float](repeating: 0, count: half)) == false)
-
-        let quietThenLoud = [Float](repeating: 0, count: SoundDetector.windowSamples) + Self.window(rms: 0.01)
-        #expect(detector.add(quietThenLoud) == true)
-    }
-
-    @Test("1 分より前の静けさは雑音の基準に使わない")
-    func floorForgetsAfterAMinute() {
-        var detector = SoundDetector()
-        _ = Self.verdicts([0], into: &detector)
-        // A minute of steady louder noise: once the silent window leaves the history, the noise is the floor.
-        let noise = Self.verdicts([Float](repeating: 0.005, count: SoundDetector.floorWindows), into: &detector)
+    @Test("2 分より前の静けさは雑音の基準に使わない")
+    func floorForgetsAfterTwoMinutes() {
+        var mic = SoundDetector(tracksNoiseFloor: true)
+        _ = Self.verdicts([0], into: &mic)
+        // Steady louder noise: once the silent window leaves the history, the noise is the floor.
+        let noise = Self.verdicts([Float](repeating: 0.005, count: SoundDetector.floorWindows), into: &mic)
 
         #expect(noise.first == true)
         #expect(noise.last == false)
+    }
+
+    // MARK: - System audio
+
+    @Test("システム音声は小さめの音が鳴り続けても音とみなす")
+    func steadyPlaybackStaysSound() {
+        var system = SoundDetector(tracksNoiseFloor: false)
+        // Nothing arrives while nothing plays, so playback is the first audio the detector sees.
+        let playback = [Float](repeating: 0.01, count: 600)
+
+        #expect(Self.verdicts(playback, into: &system).allSatisfy { $0 == true })
+    }
+
+    @Test("システム音声でも閾値に届かない音は音とみなさない")
+    func faintPlaybackIsNotSound() {
+        var system = SoundDetector(tracksNoiseFloor: false)
+
+        #expect(system.add(Self.window(rms: 0.002)) == false)
+    }
+
+    // MARK: - Windows
+
+    @Test("半秒に満たないあいだは判定せず、複数の窓をまたぐ入力はどれかに音があれば音とみなす")
+    func verdictsFollowWindowBoundaries() {
+        var system = SoundDetector(tracksNoiseFloor: false)
+        let half = SoundDetector.windowSamples / 2
+
+        #expect(system.add([Float](repeating: 0, count: half)) == nil)
+        #expect(system.add([Float](repeating: 0, count: half)) == false)
+
+        let loudThenQuiet = Self.window(rms: 0.01) + [Float](repeating: 0, count: SoundDetector.windowSamples)
+        #expect(system.add(loudThenQuiet) == true)
     }
 }
