@@ -8,10 +8,11 @@ extension Scribe {
     struct ProcessMeeting: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "process",
-            abstract: "Transcribe, summarize and upload a meeting directory, then delete it.",
+            abstract: "Transcribe a meeting directory, then run the 'after' commands on it.",
             discussion: """
-                Stages whose result file already exists are skipped. \
-                On failure the directory is kept; resume it with 'scribe retry <id>'.
+                Transcription is skipped when a transcript already exists. The 'after' commands always run, \
+                in order, and the run stops at the first that fails. scribe never deletes the directory; \
+                resume a failed run with 'scribe retry <id>'.
                 """
         )
 
@@ -23,7 +24,7 @@ extension Scribe {
         mutating func run() async throws {
             let path = (directory as NSString).expandingTildeInPath
             let meeting = MeetingDirectory(url: URL(fileURLWithPath: path))
-            try await runPipeline(on: meeting, global: global, summarizer: nil)
+            try await runPipeline(on: meeting, global: global)
         }
     }
 }
@@ -33,22 +34,13 @@ extension Scribe {
 extension Scribe {
     struct Retry: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Resume a meeting from the stage it stopped at, or list the meetings left behind."
+            abstract: "Process a meeting under meetingsDir again, or list the meetings there."
         )
 
         @OptionGroup var global: GlobalOptions
 
         @Argument(help: "Meeting id (its directory name under meetingsDir). Omit to list the meetings.")
         var id: String?
-
-        @Option(help: "Use only this entry of 'summarize'.")
-        var summarizer: String?
-
-        func validate() throws {
-            if id == nil, summarizer != nil {
-                throw ValidationError("--summarizer needs a meeting id.")
-            }
-        }
 
         mutating func run() async throws {
             guard let id else {
@@ -62,7 +54,7 @@ extension Scribe {
             }
             let meetingsDir = URL(fileURLWithPath: try ScribeConfig.load().resolvedMeetingsDir)
             let meeting = MeetingDirectory(url: meetingsDir.appendingPathComponent(id))
-            try await runPipeline(on: meeting, global: global, summarizer: summarizer)
+            try await runPipeline(on: meeting, global: global)
         }
     }
 }
@@ -70,15 +62,12 @@ extension Scribe {
 // MARK: - Helpers
 
 /// Run the pipeline with whisper, the real config and desktop notices.
-private func runPipeline(on meeting: MeetingDirectory, global: GlobalOptions, summarizer: String?) async throws {
+private func runPipeline(on meeting: MeetingDirectory, global: GlobalOptions) async throws {
     let config = try resolveConfig(global: global)
-    try DefaultPrompt.install(at: ScribeConfig.promptPath)
 
     let pipeline = MeetingPipeline(
         config: config.file,
         format: config.format,
-        promptPath: URL(fileURLWithPath: ScribeConfig.promptPath),
-        summarizer: summarizer,
         transcribe: { audio, output, format in
             let samples = try AudioWriter.readWAV(from: audio.path)
             let writer = try TranscriptWriter(path: output.path, format: format)
@@ -102,7 +91,7 @@ private func runPipeline(on meeting: MeetingDirectory, global: GlobalOptions, su
     }
 }
 
-/// Print the meetings still under `meetingsDir`, with what each is waiting on.
+/// Print the meetings still under `meetingsDir`, with what a retry would start from.
 private func listMeetings(in meetingsDir: URL, now: Date) {
     let meetings = MeetingDirectory.all(in: meetingsDir)
     guard !meetings.isEmpty else {
@@ -113,12 +102,12 @@ private func listMeetings(in meetingsDir: URL, now: Date) {
     let idWidth = max(21, (meetings.map(\.id.count).max() ?? 0) + 2)
     print("ID".padding(toLength: idWidth, withPad: " ", startingAt: 0) + "NEXT".padding(toLength: 14, withPad: " ", startingAt: 0) + "AGE")
     for meeting in meetings {
-        let next = meeting.contains(MeetingDirectory.metaFile) ? meeting.nextStage.rawValue : "no meta.json"
+        let next = !meeting.contains(MeetingDirectory.metaFile) ? "no meta.json" : meeting.hasTranscript ? "after" : "transcribe"
         let age = meeting.startedAt.map { formatAge(now.timeIntervalSince($0)) } ?? "?"
         print(meeting.id.padding(toLength: idWidth, withPad: " ", startingAt: 0) + next.padding(toLength: 14, withPad: " ", startingAt: 0) + age)
     }
     print("")
-    print("Resume one with: scribe retry <id>")
+    print("Process one again with: scribe retry <id>")
 }
 
 /// Render an age as "3d 4h", "4h 12m" or "12m".

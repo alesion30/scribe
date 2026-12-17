@@ -37,36 +37,10 @@ package struct MeetingMeta: Codable, Equatable, Sendable {
     }
 }
 
-/// A step of the pipeline that turns a recorded meeting into a saved summary.
-package enum MeetingStage: String, CaseIterable, Sendable {
-    case transcribe
-    case summarize
-    case upload
-    case cleanup
-
-    /// The stage still to run, given the file names present in the meeting directory.
-    package static func next(present: Set<String>) -> MeetingStage {
-        // cleanup has no result file, so it is where every directory with all results ends up.
-        allCases.first { stage in !stage.resultFiles.contains { present.contains($0) } } ?? .cleanup
-    }
-
-    /// Any one of these files existing means the stage is done.
-    var resultFiles: [String] {
-        switch self {
-        case .transcribe: TranscriptFormat.allCases.map(MeetingDirectory.transcriptFile)
-        case .summarize: [MeetingDirectory.summaryFile]
-        case .upload: [MeetingDirectory.urlFile]
-        case .cleanup: []
-        }
-    }
-}
-
-/// `<meetingsDir>/<id>/`, where each pipeline stage leaves its result as a file.
+/// `<meetingsDir>/<id>/`: one recorded meeting, its transcript, and whatever the after commands leave there.
 package struct MeetingDirectory: Equatable, Sendable {
     package static let metaFile = "meta.json"
     package static let audioFile = "audio.wav"
-    package static let summaryFile = "summary.md"
-    package static let urlFile = "url.txt"
     package static let hookLogFile = "hook.log"
     package static let lockFile = ".lock"
 
@@ -91,19 +65,9 @@ package struct MeetingDirectory: Equatable, Sendable {
         FileManager.default.fileExists(atPath: file(name).path)
     }
 
-    package var presentFiles: Set<String> {
-        Set((try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? [])
-    }
-
-    package var nextStage: MeetingStage {
-        MeetingStage.next(present: presentFiles)
-    }
-
-    /// The transcript already written, preferring `format` when more than one exists.
-    package func existingTranscript(preferring format: TranscriptFormat) -> URL? {
-        let present = presentFiles
-        let order = [format] + TranscriptFormat.allCases.filter { $0 != format }
-        return order.map(Self.transcriptFile).first { present.contains($0) }.map(file)
+    /// A transcript in any format counts, so changing `format` does not transcribe a meeting again.
+    package var hasTranscript: Bool {
+        TranscriptFormat.allCases.contains { contains(Self.transcriptFile($0)) }
     }
 
     /// When the meeting started: `meta.json` if it parses, else when the directory was created.
@@ -112,20 +76,6 @@ package struct MeetingDirectory: Equatable, Sendable {
             return meta.start
         }
         return (try? FileManager.default.attributesOfItem(atPath: url.path))?[.creationDate] as? Date
-    }
-
-    /// Remove the directory once its upload is recorded; refuses anything that is not a finished meeting.
-    package func removeAfterUpload() throws {
-        guard contains(Self.metaFile) else { throw MeetingDirectoryError.notAMeeting(url.path) }
-        guard contains(Self.urlFile) else { throw MeetingDirectoryError.notUploaded(url.path) }
-        try FileManager.default.removeItem(at: url)
-    }
-
-    /// Write `data` to `<name>.partial` and rename it into place, so a crash never leaves a result file half written.
-    package func writeResult(_ data: Data, to name: String) throws {
-        let partial = file("\(name).partial")
-        try data.write(to: partial)
-        try Self.commit(partial: partial, to: file(name))
     }
 
     /// Rename a finished `.partial` file over its final name.
@@ -176,14 +126,11 @@ package struct MeetingDirectory: Equatable, Sendable {
 
 package enum MeetingDirectoryError: LocalizedError {
     case notAMeeting(String)
-    case notUploaded(String)
 
     package var errorDescription: String? {
         switch self {
         case .notAMeeting(let path):
             return "Not a meeting directory (no \(MeetingDirectory.metaFile)): \(path)"
-        case .notUploaded(let path):
-            return "Refusing to delete \(path): no \(MeetingDirectory.urlFile), so the meeting was never saved elsewhere"
         }
     }
 }

@@ -26,83 +26,34 @@ struct MeetingDirectoryTests {
         return try #require(String(bytes: try meta.encoded(), encoding: .utf8))
     }
 
-    // MARK: - Stages
+    // MARK: - Transcript
 
     @Test(
-        "次の工程は、結果のファイルがまだない最初の工程になる",
+        "どれかの形式の文字起こしがあれば、文字起こしは済んでいる",
         arguments: [
-            ([], MeetingStage.transcribe),
-            (["meta.json", "audio.wav"], .transcribe),
-            (["meta.json", "audio.wav", "transcript.txt.partial"], .transcribe),
-            (["meta.json", "transcript.txt"], .summarize),
-            (["meta.json", "transcript.vtt"], .summarize),
-            (["meta.json", "transcript.txt", "summary.md.partial"], .summarize),
-            (["meta.json", "transcript.srt", "summary.md"], .upload),
-            (["meta.json", "transcript.txt", "summary.md", "url.txt"], .cleanup),
-            // Order matters: a summary without a transcript does not let transcription be skipped.
-            (["meta.json", "summary.md", "url.txt"], .transcribe)
-        ] as [([String], MeetingStage)]
+            ([], false),
+            (["meta.json", "audio.wav"], false),
+            (["meta.json", "audio.wav", "transcript.txt.partial"], false),
+            (["meta.json", "transcript.txt"], true),
+            (["meta.json", "transcript.vtt"], true),
+            (["transcript.srt"], true)
+        ] as [([String], Bool)]
     )
-    func nextStage(files: [String], expected: MeetingStage) {
-        #expect(MeetingStage.next(present: Set(files)) == expected)
-    }
-
-    @Test("ディレクトリの中身から次の工程を読み取る")
-    func nextStageFromDisk() throws {
+    func hasTranscript(files: [String], expected: Bool) throws {
         try Self.withTemporaryDirectory { dir in
-            let meeting = try Self.makeMeeting(in: dir, id: "2026-12-01_10-00-00", files: ["meta.json": "{}", "transcript.txt": "x"])
-            #expect(meeting.nextStage == .summarize)
+            let meeting = try Self.makeMeeting(in: dir, id: "2026-12-01_10-00-00", files: Dictionary(uniqueKeysWithValues: files.map { ($0, "x") }))
+            #expect(meeting.hasTranscript == expected)
             #expect(meeting.id == "2026-12-01_10-00-00")
         }
     }
 
-    @Test("複数の文字起こしがあれば設定の形式を優先して選ぶ")
-    func existingTranscriptPrefersFormat() throws {
+    @Test("書き終えた .partial は本来の名前を置き換え、.partial は残らない")
+    func commitReplacesPartial() throws {
         try Self.withTemporaryDirectory { dir in
-            let meeting = try Self.makeMeeting(in: dir, id: "m", files: ["transcript.txt": "a", "transcript.srt": "b"])
-            #expect(meeting.existingTranscript(preferring: .srt)?.lastPathComponent == "transcript.srt")
-            #expect(meeting.existingTranscript(preferring: .vtt)?.lastPathComponent == "transcript.txt")
-        }
-    }
-
-    // MARK: - Deletion guard
-
-    @Test("meta.json がなければ url.txt があっても削除しない")
-    func refusesWithoutMeta() throws {
-        try Self.withTemporaryDirectory { dir in
-            let meeting = try Self.makeMeeting(in: dir, id: "m", files: ["url.txt": "https://example.com/x\n", "summary.md": "s"])
-            #expect(throws: MeetingDirectoryError.self) { try meeting.removeAfterUpload() }
-            #expect(FileManager.default.fileExists(atPath: meeting.url.path))
-        }
-    }
-
-    @Test("url.txt がなければ削除しない")
-    func refusesWithoutURL() throws {
-        try Self.withTemporaryDirectory { dir in
-            let meeting = try Self.makeMeeting(in: dir, id: "m", files: ["meta.json": "{}", "summary.md": "s"])
-            #expect(throws: MeetingDirectoryError.self) { try meeting.removeAfterUpload() }
-            #expect(FileManager.default.fileExists(atPath: meeting.url.path))
-        }
-    }
-
-    @Test("meta.json と url.txt がそろえば削除する")
-    func removesFinishedMeeting() throws {
-        try Self.withTemporaryDirectory { dir in
-            let meeting = try Self.makeMeeting(in: dir, id: "m", files: ["meta.json": "{}", "url.txt": "https://example.com/x\n"])
-            try meeting.removeAfterUpload()
-            #expect(!FileManager.default.fileExists(atPath: meeting.url.path))
-        }
-    }
-
-    // MARK: - Results
-
-    @Test("結果は .partial を経て置き換えられ、.partial は残らない")
-    func writeResultReplaces() throws {
-        try Self.withTemporaryDirectory { dir in
-            let meeting = try Self.makeMeeting(in: dir, id: "m", files: ["summary.md": "old", "summary.md.partial": "crashed"])
-            try meeting.writeResult(Data("new".utf8), to: "summary.md")
-            #expect(try String(contentsOf: meeting.file("summary.md"), encoding: .utf8) == "new")
-            #expect(!meeting.contains("summary.md.partial"))
+            let meeting = try Self.makeMeeting(in: dir, id: "m", files: ["transcript.txt": "old", "transcript.txt.partial": "new"])
+            try MeetingDirectory.commit(partial: meeting.file("transcript.txt.partial"), to: meeting.file("transcript.txt"))
+            #expect(try String(contentsOf: meeting.file("transcript.txt"), encoding: .utf8) == "new")
+            #expect(!meeting.contains("transcript.txt.partial"))
         }
     }
 

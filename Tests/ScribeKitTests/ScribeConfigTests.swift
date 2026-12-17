@@ -12,11 +12,10 @@ struct ScribeConfigTests {
               "format": "srt",
               "meetingsDir": "~/meetings",
               "hook": "scribe process --verbose",
-              "summarize": [
-                { "name": "primary", "command": "my-summarizer --fast" },
-                { "name": "fallback", "command": "other-summarizer" }
-              ],
-              "upload": "my-uploader"
+              "after": [
+                { "name": "summarize", "command": "my-summarizer --fast" },
+                { "name": "save", "command": "my-uploader" }
+              ]
             }
             """
         let config = try JSONDecoder().decode(ScribeConfig.self, from: Data(json.utf8))
@@ -24,11 +23,10 @@ struct ScribeConfigTests {
         #expect(config.resolvedFormat == .srt)
         #expect(config.resolvedMeetingsDir == (NSHomeDirectory() as NSString).appendingPathComponent("meetings"))
         #expect(config.resolvedHook == "scribe process --verbose")
-        #expect(config.summarize == [
-            SummarizeCommand(name: "primary", command: "my-summarizer --fast"),
-            SummarizeCommand(name: "fallback", command: "other-summarizer")
+        #expect(config.after == [
+            AfterCommand(name: "summarize", command: "my-summarizer --fast"),
+            AfterCommand(name: "save", command: "my-uploader")
         ])
-        #expect(config.upload == "my-uploader")
     }
 
     @Test("会議まわりのキーがない既存の設定も読み込め、既定値になる")
@@ -38,13 +36,12 @@ struct ScribeConfigTests {
         #expect(config.resolvedModel == "base")
         #expect(config.resolvedHook == "scribe process")
         #expect(config.resolvedMeetingsDir.hasSuffix("/meetings"))
-        #expect(config.summarize == nil)
-        #expect(config.upload == nil)
+        #expect(config.after == nil)
     }
 
-    @Test("summarize の要素に command がなければ読み込みに失敗する")
-    func rejectsIncompleteSummarizer() {
-        let json = #"{ "summarize": [ { "name": "primary" } ] }"#
+    @Test("after の要素に command がなければ読み込みに失敗する")
+    func rejectsIncompleteAfterCommand() {
+        let json = #"{ "after": [ { "name": "summarize" } ] }"#
         #expect(throws: DecodingError.self) {
             try JSONDecoder().decode(ScribeConfig.self, from: Data(json.utf8))
         }

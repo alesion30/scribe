@@ -13,8 +13,7 @@ package struct ScribeConfig: Codable, Equatable, Sendable {
     package var chunkLength: Double?
     package var meetingsDir: String?
     package var hook: String?
-    package var summarize: [SummarizeCommand]?
-    package var upload: String?
+    package var after: [AfterCommand]?
 
     enum CodingKeys: String, CodingKey {
         case model
@@ -27,8 +26,7 @@ package struct ScribeConfig: Codable, Equatable, Sendable {
         case chunkLength
         case meetingsDir
         case hook
-        case summarize
-        case upload
+        case after
     }
 
     package init(
@@ -42,8 +40,7 @@ package struct ScribeConfig: Codable, Equatable, Sendable {
         chunkLength: Double? = nil,
         meetingsDir: String? = nil,
         hook: String? = nil,
-        summarize: [SummarizeCommand]? = nil,
-        upload: String? = nil
+        after: [AfterCommand]? = nil
     ) {
         self.model = model
         self.language = language
@@ -55,8 +52,7 @@ package struct ScribeConfig: Codable, Equatable, Sendable {
         self.chunkLength = chunkLength
         self.meetingsDir = meetingsDir
         self.hook = hook
-        self.summarize = summarize
-        self.upload = upload
+        self.after = after
     }
 
     // MARK: - Defaults
@@ -90,11 +86,6 @@ package struct ScribeConfig: Codable, Equatable, Sendable {
     /// Directory where whisper models are stored.
     package static var modelsDir: String {
         (scribeHome as NSString).appendingPathComponent("models")
-    }
-
-    /// Prompt handed to the summarize commands, kept outside the repository so the user can edit it.
-    package static var promptPath: String {
-        (scribeHome as NSString).appendingPathComponent("prompt.md")
     }
 
     /// Directory where recordings are stored. Can be overridden by config.
@@ -154,8 +145,8 @@ package struct ScribeConfig: Codable, Equatable, Sendable {
     }
 }
 
-/// One entry of `summarize`: a shell command and the name `--summarizer` and the logs refer to it by.
-package struct SummarizeCommand: Codable, Equatable, Sendable {
+/// One entry of `after`: a shell command run on a transcribed meeting, and the name logs and notices call it by.
+package struct AfterCommand: Codable, Equatable, Sendable {
     package var name: String
     package var command: String
 
