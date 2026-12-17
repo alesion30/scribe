@@ -601,6 +601,8 @@ runner には whisper モデルがないので `TranscriptionIntegrationTests` �
 | `fix:` / `perf:` | patch |
 | `!` 付き、または本文に `BREAKING CHANGE:` | major |
 
+1.0.0 より前（`0.x`）は、破壊的変更でも minor を上げる。1.0.0 に上げるときは、`scripts/next-version.sh` のこの扱いを外す。
+
 `docs:` や `chore:` しかない場合は、Release を作らずに理由を出して失敗する。手元で次のバージョンを確認するには `./scripts/next-version.sh` を実行する。
 
 採番したバージョンは `Sources/scribe/Scribe.swift` に書き戻され、`chore(release): vX.Y.Z` として `main` にコミットされる。タグと Release はこのコミットを指すので、バージョン文字列を手で書き換える必要はない。

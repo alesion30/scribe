@@ -59,6 +59,11 @@ fi
 
 IFS=. read -r MAJOR MINOR PATCH <<<"$BASE"
 
+# Before 1.0.0 a breaking change bumps minor, as SemVer allows for 0.x; reaching 1.0.0 is a decision, not a side effect.
+if [ "$BUMP" = "major" ] && [ "$MAJOR" = "0" ]; then
+    BUMP="minor"
+fi
+
 case "$BUMP" in
     major)
         MAJOR=$((MAJOR + 1))
