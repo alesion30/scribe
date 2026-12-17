@@ -10,49 +10,38 @@ package struct CommandResult: Equatable, Sendable {
 
 /// Runs a command string from the config through the user's login shell.
 package enum ShellCommand {
-    /// Run `command` with `argument` appended as its last word, feeding `stdin` and collecting stdout.
+    /// Run `command` with `argument` appended as its last word and collect its stdout.
     ///
-    /// stderr goes straight to ours, so whatever the command reports reaches the user unchanged.
+    /// stdin is empty, and stderr goes straight to ours, so whatever the command reports reaches the user unchanged.
     /// `shellPath` is the shell to run it in, the user's login shell unless a test picks another.
     package static func run(
         _ command: String,
         appending argument: String,
-        stdin input: Data?,
         shellPath: String = loginShell
     ) throws -> CommandResult {
-        // Files, not pipes: a pipe needs another thread to feed it while this one waits, and when every
+        // A file, not a pipe: a pipe needs another thread to drain it while this one waits, and when every
         // thread is waiting in here, as with several commands on a small machine, none is left to do it.
-        let files = FileManager.default.temporaryDirectory.appendingPathComponent("scribe-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: files) }
-
-        let stdoutFile = files.appendingPathComponent("stdout")
+        let stdoutFile = FileManager.default.temporaryDirectory.appendingPathComponent("scribe-\(UUID().uuidString).stdout")
         try Data().write(to: stdoutFile)
-        // Never the terminal: a command that waits on stdin would hang a run nobody is watching.
-        var stdinPath = "/dev/null"
-        if let input {
-            let stdinFile = files.appendingPathComponent("stdin")
-            try input.write(to: stdinFile)
-            stdinPath = stdinFile.path
-        }
+        defer { try? FileManager.default.removeItem(at: stdoutFile) }
 
         let commandLine = "\(command) \(shellQuoted(argument))"
         let process: Process
         if posixShells.contains(URL(fileURLWithPath: shellPath).lastPathComponent) {
-            // The files are wired to the command alone, so what the shell's login and logout files print
-            // goes to stderr instead of into a summary or after an upload's URL. The newline before the
-            // brace keeps a trailing comment in the command from swallowing it.
-            process = shell("{ \(commandLine)\n} <\(shellQuoted(stdinPath)) >\(shellQuoted(stdoutFile.path))", path: shellPath)
-            process.standardInput = FileHandle.nullDevice
+            // The file is wired to the command alone, so what the shell's login and logout files print goes
+            // to stderr instead of after the URL the command ends with. The newline before the brace keeps a
+            // trailing comment in the command from swallowing it.
+            process = shell("{ \(commandLine)\n} >\(shellQuoted(stdoutFile.path))", path: shellPath)
             process.standardOutput = FileHandle.standardError
         } else {
-            // fish before 4.1 has no { } group to wrap the command in, so the files go to the shell
+            // fish before 4.1 has no { } group to wrap the command in, so the file goes to the shell
             // itself, and anything its login files print lands in the result as well.
             process = shell(commandLine, path: shellPath)
-            process.standardInput = try FileHandle(forReadingFrom: URL(fileURLWithPath: stdinPath))
             process.standardOutput = try FileHandle(forWritingTo: stdoutFile)
         }
 
+        // Never the terminal: a command that waits on stdin would hang a run nobody is watching.
+        process.standardInput = FileHandle.nullDevice
         process.standardError = FileHandle.standardError
 
         try process.run()

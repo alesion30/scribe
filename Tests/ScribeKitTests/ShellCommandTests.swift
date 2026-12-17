@@ -7,36 +7,28 @@ struct ShellCommandTests {
 
     @Test("末尾に足した引数は空白や引用符を含んでも 1 語として届く")
     func appendsOneWord() throws {
-        let result = try ShellCommand.run("printf '%s|' ", appending: "/tmp/it's a dir", stdin: nil)
+        let result = try ShellCommand.run("printf '%s|' ", appending: "/tmp/it's a dir")
         #expect(result.succeeded)
         #expect(String(bytes: result.stdout, encoding: .utf8) == "/tmp/it's a dir|")
     }
 
-    @Test("stdin を渡して stdout を受け取る")
-    func pipesStdinToStdout() throws {
-        let result = try ShellCommand.run("cat; :", appending: "ignored", stdin: Data("会議の内容\n".utf8))
+    @Test("stdin は空で、読もうとしても待たずに終わる")
+    func stdinIsEmpty() throws {
+        let result = try ShellCommand.run("cat; printf '%s' ", appending: "end")
         #expect(result.succeeded)
-        #expect(String(bytes: result.stdout, encoding: .utf8) == "会議の内容\n")
+        #expect(String(bytes: result.stdout, encoding: .utf8) == "end")
     }
 
     @Test("終了ステータスを返す")
     func reportsStatus() throws {
-        let result = try ShellCommand.run("exit 3; :", appending: "x", stdin: nil)
+        let result = try ShellCommand.run("exit 3; :", appending: "x")
         #expect(result.status == 3)
         #expect(!result.succeeded)
     }
 
-    @Test("stdin を読まずに終わるコマンドに大きな入力を渡しても落ちない")
-    func survivesUnreadStdin() throws {
-        let input = Data(repeating: UInt8(ascii: "a"), count: 1 << 20)
-        let result = try ShellCommand.run("exit 1; :", appending: "x", stdin: input)
-        #expect(result.status == 1)
-    }
-
-    @Test("stdin を読み終える前に大量に出力するコマンドでも詰まらない")
-    func drainsStdoutWhileWriting() throws {
-        let input = Data(repeating: UInt8(ascii: "a"), count: 1 << 20)
-        let result = try ShellCommand.run("head -c 1048576 /dev/zero; cat >/dev/null; :", appending: "x", stdin: input)
+    @Test("大量に出力するコマンドでも詰まらない")
+    func collectsLargeOutput() throws {
+        let result = try ShellCommand.run("head -c 1048576 /dev/zero; :", appending: "x")
         #expect(result.succeeded)
         #expect(result.stdout.count == 1 << 20)
     }
@@ -62,7 +54,7 @@ struct ShellCommandTests {
         }
     }
 
-    @Test("POSIX でないログインシェルにも、包まずにコマンドを渡して stdin と stdout をつなぐ")
+    @Test("POSIX でないログインシェルにも、包まずにコマンドを渡して stdout を受け取る")
     func runsInNonPOSIXShell() throws {
         // zsh under another name stands in for fish: the name alone decides how the command is passed.
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("scribe-shell-\(UUID().uuidString)")
@@ -71,11 +63,11 @@ struct ShellCommandTests {
         let fish = dir.appendingPathComponent("fish")
         try FileManager.default.createSymbolicLink(at: fish, withDestinationURL: URL(fileURLWithPath: "/bin/zsh"))
 
-        let result = try ShellCommand.run("cat; printf '%s' ", appending: "it's", stdin: Data("会議\n".utf8), shellPath: fish.path)
+        let result = try ShellCommand.run("printf '%s' ", appending: "it's", shellPath: fish.path)
 
         #expect(result.succeeded)
         // Only the end: on this path whatever the developer's own login files print comes first.
-        #expect(String(bytes: result.stdout, encoding: .utf8)?.hasSuffix("会議\nit's") == true)
+        #expect(String(bytes: result.stdout, encoding: .utf8)?.hasSuffix("it's") == true)
     }
 
     @Test("人に見せる 1 語は、必要なときだけクォートする")
@@ -87,13 +79,13 @@ struct ShellCommandTests {
         #expect(ShellCommand.shellWord("") == "''")
     }
 
-    // On a 3-core CI runner, three of these at once used to wait forever on stdin that was never written.
-    @Test("同時に走るコマンドが並行実行用のスレッドを埋めても、stdin を受け取って終わる")
+    // On a 3-core CI runner, three of these at once used to wait forever on a pipe no thread was left to serve.
+    @Test("同時に走るコマンドが並行実行用のスレッドを埋めても、stdout を受け取って終わる")
     func finishesWhileEveryThreadWaits() async throws {
         let count = ProcessInfo.processInfo.activeProcessorCount * 2
         try await withThrowingTaskGroup(of: CommandResult.self) { group in
             for _ in 0..<count {
-                group.addTask { try ShellCommand.run("cat; :", appending: "x", stdin: Data("会議".utf8)) }
+                group.addTask { try ShellCommand.run("printf '%s' ", appending: "会議") }
             }
             for try await result in group {
                 #expect(String(bytes: result.stdout, encoding: .utf8) == "会議")

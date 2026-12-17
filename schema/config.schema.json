@@ -59,18 +59,18 @@
     },
     "hook": {
       "type": "string",
-      "description": "Command run after a meeting is recorded, with the meeting directory appended as its last argument.",
+      "description": "Command the menu bar app runs after recording a meeting, with the meeting directory appended as its last argument. Run through the login shell.",
       "default": "scribe process"
     },
-    "summarize": {
+    "after": {
       "type": "array",
-      "description": "Commands that turn a meeting into a Markdown summary, tried in order until one succeeds. Each reads the prompt, meta.json and the transcript on stdin and prints the summary on stdout; the meeting directory is appended as its last argument. Run through the login shell.",
+      "description": "Commands 'scribe process' runs, in order, once the meeting is transcribed; it stops at the first that exits non-zero. Each gets the meeting directory as its last argument and an empty stdin, and may write files into the directory or delete it. If the last non-empty line of the last command's stdout is an absolute URL, the completion notice opens it. Run through the login shell.",
       "items": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "Name used in logs and by 'scribe retry --summarizer'."
+            "description": "Name used in logs and in the failure notice."
           },
           "command": {
             "type": "string",
@@ -80,12 +80,7 @@
         "required": ["name", "command"],
         "additionalProperties": false
       },
-      "examples": [[{ "name": "primary", "command": "my-summarizer" }, { "name": "fallback", "command": "other-summarizer" }]]
-    },
-    "upload": {
-      "type": "string",
-      "description": "Command that saves a meeting somewhere else, given the meeting directory as its last argument. The last non-empty line of its stdout must be the URL of the saved copy. Run through the login shell.",
-      "examples": ["my-uploader"]
+      "examples": [[{ "name": "summarize", "command": "my-summarizer" }, { "name": "save", "command": "my-uploader --then-delete" }]]
     }
   },
   "additionalProperties": false
